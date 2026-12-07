@@ -20,6 +20,12 @@ player/team inputs, deterministic state transitions, and replayable events.
 - A deterministic, action-event-producing match-engine prototype using
   fictional exhibition rosters. It is not yet a complete or calibrated NBA
   rules engine.
+- A possession-stepped match session with a compact checkpoint including the
+  game clock, player box score state, event sequence and random-generator state.
+- A PostgreSQL runtime package for world initialization, due-fixture scheduling,
+  leased independent workers, committed event history and read-only observation.
+- Systemd unit templates for a separate coordinator, multiple match workers and
+  a loopback-only observer API. They are templates, not evidence of deployment.
 
 The detailed product, licensing, data, and deployment decisions are in
 [`docs/`](docs/README.md).
@@ -35,9 +41,10 @@ python -m pip install -e '.[dev]'
 pytest
 ```
 
-The initial runtime package uses only the Python standard library. Database,
-broker, API, and rendering dependencies will be added when their implementation
-phases begin.
+The authoritative runtime requires PostgreSQL. There is no SQLite fallback.
+Configure its connection using `BASKETBALL_SIM_DATABASE_URL`; do not commit
+credentials. Read the [runtime setup and operator guide](docs/12-runtime-setup.md)
+before starting coordinator or workers.
 
 Run a deterministic fictional exhibition or a seeded batch:
 
@@ -48,4 +55,5 @@ basketball-sim --seed 20261207 --games 1000
 ```
 
 The engine domain is independent of its future PostgreSQL persistence,
-coordinator, event broker, API, and observer client.
+but the autonomous runtime is a separate PostgreSQL-backed process. Its API is
+an observer: it does not start or control games.

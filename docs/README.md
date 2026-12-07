@@ -17,6 +17,7 @@ may observe the world; it does not own its clock or control whether it runs.
 9. [09 — Progress and stack status](./09-progress-and-stack-status.md)
 10. [10 — Engineering direction reset](./10-engineering-direction-reset.md)
 11. [11 — Technology decision register](./11-technology-decision-register.md)
+12. [12 — Runtime setup and operator guide](./12-runtime-setup.md)
 
 ## Status and use
 

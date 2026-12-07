@@ -1,0 +1,168 @@
+# Runtime setup and operator guide
+
+This guide covers the current PostgreSQL-backed runtime code. It does not claim
+that a host has been configured or that the basketball rules are complete.
+Use a test world or test database before pointing it at long-lived data.
+
+## What runs
+
+- `basketball-sim-world`: advances persisted world time, initializes the league
+  if absent, and requeues expired fixture-start claims.
+- `basketball-sim-worker`: claims due fixtures and advances one possession of
+  one match per scheduled step.
+- `basketball-sim-api`: read-only JSON and Server-Sent Events observer on
+  `127.0.0.1:8080` by default.
+- PostgreSQL: authoritative world, fixture, match checkpoint, ordered event,
+  live box-score and standings storage.
+
+The worker commits each possession's generated events, checkpoint and live
+box-score projection in one transaction. A restarted worker restores its
+snapshot and PRNG state. A worker does not need a browser, API request, broker
+or external sports feed to progress the world.
+
+`BASKETBALL_SIM_TIME_SCALE=1` maps modeled game-clock seconds to approximately
+the same number of wall-clock seconds. This is not broadcast-time accurate:
+timeouts, intermissions, reviews and full stoppage modeling are not implemented.
+Use a higher scale only for controlled accelerated tests.
+
+## PostgreSQL and application setup
+
+The runtime has no SQLite mode. Set `BASKETBALL_SIM_DATABASE_URL` to a
+PostgreSQL connection string with a dedicated role. Do not put credentials in
+Git or shell history. On a PostgreSQL host, an operator can create the role
+without putting its password in a command argument:
+
+```bash
+sudo -u postgres createuser --login basketball_sim
+sudo -u postgres createdb --owner=basketball_sim basketball_sim
+sudo -u postgres psql -c '\password basketball_sim'
+```
+
+On the target host, first verify that the chosen PostgreSQL server package and
+service are available for its OS release. Do not copy a PostgreSQL package name
+from a different distribution without checking the package repository.
+
+Install the project using CPython 3.12-3.14 and the PostgreSQL driver:
+
+```bash
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+export BASKETBALL_SIM_DATABASE_URL='postgresql://basketball_sim@127.0.0.1:5432/basketball_sim'
+```
+
+The DSN above uses PostgreSQL's password prompt/credential mechanisms only if
+configured on that host. Supply credentials through a protected environment
+file or service credential provider; do not paste a real password into this
+example.
+
+Initialize the schema and generated fictional league. Initialization is
+idempotent and holds a PostgreSQL advisory lock while creating the first season:
+
+```bash
+basketball-sim-init
+```
+
+Then start the coordinator:
+
+```bash
+basketball-sim-world
+```
+
+Stop it with Ctrl+C for a foreground smoke test. To run the worker and observer
+in separate terminals:
+
+```bash
+basketball-sim-worker
+basketball-sim-api
+```
+
+## Observation endpoints
+
+- `GET /health` - process liveness.
+- `GET /ready` - database, coordinator heartbeat and recent worker readiness.
+- `GET /api/world` - world time and fixture/match counts.
+- `GET /api/fixtures?status=scheduled&limit=100` - scheduled fixtures.
+- `GET /api/matches?status=running&limit=100` - active match summaries.
+- `GET /api/matches/{match_id}` - authoritative match state.
+- `GET /api/matches/{match_id}/players` - live/final box scores.
+- `GET /api/matches/{match_id}/events?after=0&limit=200` - ordered event replay.
+- `GET /api/matches/{match_id}/events?stream=1&after=0` - SSE reconnect stream.
+- `GET /api/standings` - completed-result standings.
+- `GET /api/teams` and `/api/teams/{team_id}` - teams and roster profiles.
+- `GET /api/players/{player_id}` - profile and recent match statistics.
+
+The API binds to loopback by default. Put a separately secured reverse proxy
+in front of it before remote access; do not expose PostgreSQL.
+
+## Controlled first-match smoke test
+
+The generated season is scheduled in the future. For a test database only,
+make one fixture due after world initialization:
+
+```sql
+UPDATE fixtures
+SET tipoff_utc = now() - interval '1 minute'
+WHERE id = (
+  SELECT id FROM fixtures
+  WHERE status = 'scheduled'
+  ORDER BY tipoff_utc
+  LIMIT 1
+);
+```
+
+Then start the worker. Check `/api/matches?status=running`, fetch its events,
+and verify that `event_sequence` increases across possession checkpoints.
+When the game ends, compare `home_points`/`away_points` with scoring events and
+the player box scores. The current rules model is a prototype and should not be
+treated as official NBA adjudication.
+
+## systemd deployment templates
+
+The files under `infra/systemd/` are templates. After creating the service
+account, installing the project in `/opt/basketball-sim`, and securely writing
+`/etc/basketball-sim/world.env`, an operator may install and start them:
+
+```bash
+sudo useradd --system --home-dir /var/lib/basketball-sim \
+  --create-home --shell /usr/sbin/nologin basketball-sim
+sudo install -d -o root -g basketball-sim -m 0750 /etc/basketball-sim
+sudo install -d -o basketball-sim -g basketball-sim -m 0750 /opt/basketball-sim
+sudo install -d -o basketball-sim -g basketball-sim -m 0750 /var/lib/basketball-sim
+git clone https://github.com/Hacktod20/basketball-sim.git /tmp/basketball-sim
+sudo cp -a /tmp/basketball-sim/. /opt/basketball-sim/
+sudo chown -R basketball-sim:basketball-sim /opt/basketball-sim
+sudo -u basketball-sim python3.12 -m venv /opt/basketball-sim/.venv
+sudo -u basketball-sim /opt/basketball-sim/.venv/bin/pip install /opt/basketball-sim
+sudo install -d -m 0750 /etc/basketball-sim
+sudoedit /etc/basketball-sim/world.env
+sudo chown root:basketball-sim /etc/basketball-sim/world.env
+sudo chmod 0640 /etc/basketball-sim/world.env
+sudo install -m 0644 infra/systemd/basketball-sim-world.service /etc/systemd/system/
+sudo install -m 0644 infra/systemd/basketball-sim-worker@.service /etc/systemd/system/
+sudo install -m 0644 infra/systemd/basketball-sim-api.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now basketball-sim-world
+sudo systemctl enable --now basketball-sim-worker@1 basketball-sim-worker@2
+sudo systemctl enable --now basketball-sim-api
+```
+
+Inspect and stop:
+
+```bash
+systemctl status basketball-sim-world basketball-sim-worker@1 basketball-sim-api
+journalctl -u basketball-sim-world -f
+sudo systemctl stop basketball-sim-worker@1 basketball-sim-worker@2 basketball-sim-world
+```
+
+Do not install these units before verifying the target's Python and PostgreSQL
+versions, database authentication, disk space and service-user permissions.
+
+## Current implementation boundary
+
+Possession transitions and state/event commits are resumable and idempotently
+leased. The current match rules still lack substitutions, fatigue/injury
+adjudication, complete NBA clocks/violations, spatial player movement, and
+competition postseason progression. The 30-team schedule is generated-format
+data, not the official NBA schedule. No service is considered deployed until
+the operator confirms service status and the restart/recovery smoke test.

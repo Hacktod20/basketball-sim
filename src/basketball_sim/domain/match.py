@@ -7,8 +7,9 @@ or a statistically calibrated representation of real NBA players.
 from __future__ import annotations
 
 import hashlib
+import json
 import random
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 
 ENGINE_VERSION = "match-prototype-0.1.0"
@@ -176,6 +177,20 @@ class MatchResult:
     player_box_scores: tuple[PlayerBoxScore, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class MatchProgress:
+    match_id: str
+    period: int
+    game_clock_remaining_seconds: int
+    home_points: int
+    away_points: int
+    event_sequence: int
+    complete: bool
+    events: tuple[MatchEvent, ...]
+    player_box_scores: tuple[PlayerBoxScore, ...]
+    game_seconds_elapsed: int
+
+
 @dataclass(slots=True)
 class _MutableBoxScore:
     points: int = 0
@@ -200,6 +215,10 @@ class _MatchRunner:
         self.period = 0
         self.clock = 0
         self.possession_index = 0
+        self.event_sequence = 0
+        self.offense_id = inputs.home.id
+        self.started = False
+        self.finished = False
         self.player_stats = {
             player.id: _MutableBoxScore()
             for team in (inputs.home, inputs.away)
@@ -225,7 +244,7 @@ class _MatchRunner:
         points: int = 0,
         **details: DetailValue,
     ) -> None:
-        sequence = len(self.events) + 1
+        sequence = self.event_sequence + 1
         event_id = hashlib.sha256(
             f"{self.inputs.match_id}|{sequence}|{event_type.value}".encode()
         ).hexdigest()
@@ -243,6 +262,7 @@ class _MatchRunner:
                 details=tuple(sorted(details.items())),
             )
         )
+        self.event_sequence = sequence
 
     def add_points(self, team_id: str, player_id: str, points: int) -> None:
         self.player_stats[player_id].points += points
@@ -254,41 +274,74 @@ class _MatchRunner:
     def current_score(self, team_id: str) -> int:
         return self.home_score if team_id == self.inputs.home.id else self.away_score
 
-    def simulate(self) -> MatchResult:
+    def begin(self) -> None:
+        if self.started:
+            return
         self.emit(EventType.GAME_STARTED, ruleset_version=self.inputs.ruleset_version)
-        offense_id = self.inputs.home.id
         self.period = 1
+        self.clock = self.inputs.regulation_period_seconds
+        self.offense_id = self.inputs.home.id
+        self.started = True
+        self.emit(EventType.PERIOD_STARTED, period_kind="regulation")
 
-        while True:
-            period_length = (
-                self.inputs.regulation_period_seconds
-                if self.period <= 4
-                else self.inputs.overtime_period_seconds
-            )
-            self.clock = period_length
-            if self.period > 4:
-                self.emit(EventType.OVERTIME_STARTED)
-            self.emit(
-                EventType.PERIOD_STARTED,
-                period_kind="regulation" if self.period <= 4 else "overtime",
-            )
+    def advance(self, max_possessions: int = 1) -> MatchProgress:
+        if max_possessions < 1:
+            raise ValueError("max_possessions must be positive")
+        if not self.started:
+            self.begin()
+        start = len(self.events)
+        processed = 0
+        game_seconds_elapsed = 0
+        while processed < max_possessions and not self.finished:
+            if self.clock <= 0:
+                self.emit(EventType.PERIOD_ENDED)
+                if self.period >= 4 and self.home_score != self.away_score:
+                    self._finish()
+                    break
+                self.period += 1
+                if self.period > 4:
+                    self.offense_id = (
+                        self.inputs.home.id if self.period % 2 == 1 else self.inputs.away.id
+                    )
+                    self.emit(EventType.OVERTIME_STARTED)
+                self.clock = (
+                    self.inputs.regulation_period_seconds
+                    if self.period <= 4
+                    else self.inputs.overtime_period_seconds
+                )
+                self.emit(
+                    EventType.PERIOD_STARTED,
+                    period_kind="regulation" if self.period <= 4 else "overtime",
+                )
+                continue
+            clock_before = self.clock
+            self.offense_id = self._simulate_possession(self.offense_id)
+            game_seconds_elapsed += max(0, clock_before - self.clock)
+            processed += 1
+        return MatchProgress(
+            match_id=self.inputs.match_id,
+            period=self.period,
+            game_clock_remaining_seconds=self.clock,
+            home_points=self.home_score,
+            away_points=self.away_score,
+            event_sequence=self.event_sequence,
+            complete=self.finished,
+            events=tuple(self.events[start:]),
+            player_box_scores=self._box_scores(),
+            game_seconds_elapsed=game_seconds_elapsed,
+        )
 
-            while self.clock > 0:
-                offense_id = self._simulate_possession(offense_id)
-
-            self.emit(EventType.PERIOD_ENDED)
-            if self.period >= 4 and self.home_score != self.away_score:
-                break
-
-            self.period += 1
-            if self.period > 4:
-                offense_id = self.inputs.home.id if self.period % 2 == 1 else self.inputs.away.id
-
+    def _finish(self) -> None:
         self.emit(
             EventType.GAME_FINAL,
             home_points=self.home_score,
             away_points=self.away_score,
         )
+        self.finished = True
+
+    def result(self, events: tuple[MatchEvent, ...] | None = None) -> MatchResult:
+        if not self.finished:
+            raise RuntimeError("match is not complete")
         return MatchResult(
             match_id=self.inputs.match_id,
             home_team_id=self.inputs.home.id,
@@ -298,9 +351,80 @@ class _MatchRunner:
             periods_played=self.period,
             engine_version=ENGINE_VERSION,
             ruleset_version=self.inputs.ruleset_version,
-            events=tuple(self.events),
+            events=tuple(self.events) if events is None else events,
             player_box_scores=self._box_scores(),
         )
+
+    def snapshot(self) -> dict[str, object]:
+        state: dict[str, object] = {
+            "snapshot_schema_version": 1,
+            "engine_version": ENGINE_VERSION,
+            "ruleset_version": self.inputs.ruleset_version,
+            "match_id": self.inputs.match_id,
+            "started": self.started,
+            "finished": self.finished,
+            "period": self.period,
+            "clock": self.clock,
+            "offense_id": self.offense_id,
+            "home_score": self.home_score,
+            "away_score": self.away_score,
+            "possession_index": self.possession_index,
+            "event_sequence": self.event_sequence,
+            "rng_state": _nested_lists(self.rng.getstate()),
+            "prng_state_version": self.rng.getstate()[0],
+            "player_stats": {
+                player_id: asdict(stats) for player_id, stats in self.player_stats.items()
+            },
+        }
+        state["checksum"] = hashlib.sha256(
+            json.dumps(state, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        return state
+
+    def restore(self, snapshot: dict[str, object]) -> None:
+        expected_checksum = snapshot.get("checksum")
+        state = {key: value for key, value in snapshot.items() if key != "checksum"}
+        checksum = hashlib.sha256(
+            json.dumps(state, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        if expected_checksum != checksum:
+            raise ValueError("snapshot checksum is invalid")
+        if snapshot.get("snapshot_schema_version") != 1:
+            raise ValueError("unsupported snapshot schema version")
+        if snapshot.get("engine_version") != ENGINE_VERSION:
+            raise ValueError("snapshot engine version does not match the runtime")
+        if snapshot.get("ruleset_version") != self.inputs.ruleset_version:
+            raise ValueError("snapshot ruleset version does not match the inputs")
+        if snapshot.get("prng_state_version") != self.rng.getstate()[0]:
+            raise ValueError("snapshot random-generator state version is unsupported")
+        if snapshot.get("match_id") != self.inputs.match_id:
+            raise ValueError("snapshot match_id does not match the inputs")
+        self.started = bool(snapshot["started"])
+        self.finished = bool(snapshot["finished"])
+        self.period = int(snapshot["period"])
+        self.clock = int(snapshot["clock"])
+        self.offense_id = str(snapshot["offense_id"])
+        if self.offense_id not in (self.inputs.home.id, self.inputs.away.id):
+            raise ValueError("snapshot has an unknown possessing team")
+        self.home_score = int(snapshot["home_score"])
+        self.away_score = int(snapshot["away_score"])
+        self.possession_index = int(snapshot["possession_index"])
+        self.event_sequence = int(snapshot["event_sequence"])
+        self.rng.setstate(_nested_tuples(snapshot["rng_state"]))
+        self.events = []
+        stats = snapshot["player_stats"]
+        if set(stats) != set(self.player_stats):
+            raise ValueError("snapshot player set does not match the inputs")
+        self.player_stats = {
+            player_id: _MutableBoxScore(**player_stats)
+            for player_id, player_stats in stats.items()
+        }
+
+    def simulate(self) -> MatchResult:
+        self.begin()
+        while not self.finished:
+            self.advance(max_possessions=1)
+        return self.result()
 
     def _simulate_possession(self, offense_id: str) -> str:
         defense_id = (
@@ -642,6 +766,39 @@ class _MatchRunner:
 def simulate_game(inputs: MatchInputs) -> MatchResult:
     """Run a deterministic single-game simulation from immutable match inputs."""
     return _MatchRunner(inputs).simulate()
+
+
+class MatchSession:
+    """Incremental, checkpointable match execution."""
+
+    def __init__(self, inputs: MatchInputs, snapshot: dict[str, object] | None = None) -> None:
+        self._runner = _MatchRunner(inputs)
+        self._restored = snapshot is not None
+        if snapshot is not None:
+            self._runner.restore(snapshot)
+
+    def advance(self, max_possessions: int = 1) -> MatchProgress:
+        return self._runner.advance(max_possessions)
+
+    def snapshot(self) -> dict[str, object]:
+        return self._runner.snapshot()
+
+    def result(self, events: tuple[MatchEvent, ...] | None = None) -> MatchResult:
+        if self._restored and events is None:
+            raise RuntimeError("restored sessions require complete events from the event store")
+        return self._runner.result(events)
+
+
+def _nested_lists(value: object) -> object:
+    if isinstance(value, tuple):
+        return [_nested_lists(item) for item in value]
+    return value
+
+
+def _nested_tuples(value: object) -> object:
+    if isinstance(value, list):
+        return tuple(_nested_tuples(item) for item in value)
+    return value
 
 
 def _clamp(value: float, lower: float, upper: float) -> float:

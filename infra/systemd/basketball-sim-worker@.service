@@ -1,0 +1,26 @@
+[Unit]
+Description=Basketball Sim match worker %i
+After=network-online.target postgresql.service basketball-sim-world.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=basketball-sim
+Group=basketball-sim
+WorkingDirectory=/opt/basketball-sim
+EnvironmentFile=/etc/basketball-sim/world.env
+Environment=BASKETBALL_SIM_PROCESS_ID=match-worker-%i
+ExecStart=/opt/basketball-sim/.venv/bin/basketball-sim-worker
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/basketball-sim
+
+[Install]
+WantedBy=multi-user.target

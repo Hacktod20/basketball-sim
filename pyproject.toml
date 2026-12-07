@@ -8,10 +8,16 @@ version = "0.1.0"
 description = "An autonomous, event-driven basketball world simulator"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
-dependencies = []
+dependencies = [
+    "psycopg[binary]>=3.2,<4",
+]
 
 [project.scripts]
 basketball-sim = "basketball_sim.cli:main"
+basketball-sim-init = "basketball_sim.runtime.world:initialize_command"
+basketball-sim-world = "basketball_sim.runtime.world:coordinator_loop"
+basketball-sim-worker = "basketball_sim.runtime.world:worker_loop"
+basketball-sim-api = "basketball_sim.runtime.server:main"
 
 [project.optional-dependencies]
 dev = [

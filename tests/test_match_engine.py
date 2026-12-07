@@ -1,16 +1,57 @@
+import json
 from collections import defaultdict
 from dataclasses import replace
 
 import pytest
 
 from basketball_sim.data.fictional_seed import fictional_exhibition_inputs
-from basketball_sim.domain.match import EventType, MatchInputs, TeamProfile, simulate_game
+from basketball_sim.domain.match import (
+    EventType,
+    MatchInputs,
+    MatchSession,
+    TeamProfile,
+    simulate_game,
+)
 
 
 def test_same_seed_replays_the_same_events_and_box_score():
     inputs = fictional_exhibition_inputs(7919)
 
     assert simulate_game(inputs) == simulate_game(inputs)
+
+
+def test_incremental_session_checkpoint_resumes_exactly():
+    inputs = fictional_exhibition_inputs(7919)
+    expected = simulate_game(inputs)
+    session = MatchSession(inputs)
+    progress = session.advance(7)
+    assert progress.game_seconds_elapsed > 0
+    emitted = list(progress.events)
+
+    snapshot = json.loads(json.dumps(session.snapshot()))
+    resumed = MatchSession(inputs, snapshot)
+    while True:
+        progress = resumed.advance(1)
+        emitted.extend(progress.events)
+        if progress.complete:
+            break
+
+    actual = resumed.result(expected.events)
+    assert tuple(emitted) == expected.events
+    assert actual.home_points == expected.home_points
+    assert actual.away_points == expected.away_points
+    assert actual.player_box_scores == expected.player_box_scores
+
+
+def test_snapshot_checksum_rejects_modified_state():
+    inputs = fictional_exhibition_inputs(8821)
+    session = MatchSession(inputs)
+    session.advance(1)
+    snapshot = json.loads(json.dumps(session.snapshot()))
+    snapshot["home_score"] += 1
+
+    with pytest.raises(ValueError, match="checksum"):
+        MatchSession(inputs, snapshot)
 
 
 def test_score_and_player_box_score_reconcile_with_scoring_events():
