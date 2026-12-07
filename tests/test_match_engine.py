@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections import defaultdict
 from dataclasses import replace
@@ -10,6 +11,7 @@ from basketball_sim.domain.match import (
     MatchInputs,
     MatchSession,
     TeamProfile,
+    _MatchRunner,
     simulate_game,
 )
 
@@ -52,6 +54,26 @@ def test_snapshot_checksum_rejects_modified_state():
 
     with pytest.raises(ValueError, match="checksum"):
         MatchSession(inputs, snapshot)
+
+
+def test_previous_engine_checkpoint_upgrades_to_current_schema():
+    inputs = fictional_exhibition_inputs(8822)
+    session = MatchSession(inputs)
+    session.advance(1)
+    snapshot = json.loads(json.dumps(session.snapshot()))
+    snapshot["snapshot_schema_version"] = 2
+    snapshot["engine_version"] = "match-prototype-0.2.0"
+    snapshot.pop("disqualified_players")
+    for stats in snapshot["player_stats"].values():
+        stats.pop("personal_fouls")
+    snapshot.pop("checksum")
+    snapshot["checksum"] = hashlib.sha256(
+        json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+    resumed = MatchSession(inputs, snapshot)
+
+    assert resumed.snapshot()["snapshot_schema_version"] == 3
 
 
 def test_score_and_player_box_score_reconcile_with_scoring_events():
@@ -148,6 +170,70 @@ def test_fatigue_triggers_substitutions_and_tracks_player_minutes():
             assert dict(event.details)["outgoing_player_id"] in {
                 player.id for player in team.players
             }
+
+
+def test_sixth_shooting_foul_disqualifies_player_and_checkpoint_preserves_it():
+    inputs = fictional_exhibition_inputs(616)
+    runner = _MatchRunner(inputs)
+    runner.begin()
+    fouler = inputs.away.active_players[0]
+    shooter = inputs.home.active_players[0]
+    runner.player_stats[fouler.id].personal_fouls = 5
+
+    runner._shooting_foul(
+        offense_id=inputs.home.id,
+        defense_id=inputs.away.id,
+        shooter=shooter,
+        fouler=fouler,
+        shot_value=2,
+        possession_id="test-possession",
+    )
+
+    assert runner.player_stats[fouler.id].personal_fouls == 6
+    assert next(
+        line for line in runner._box_scores() if line.player_id == fouler.id
+    ).personal_fouls == 6
+    assert fouler.id in runner.disqualified_players
+    assert fouler.id not in runner.active_lineups[inputs.away.id]
+    foul_out_index = next(
+        index for index, event in enumerate(runner.events)
+        if event.event_type == EventType.PLAYER_FOULED_OUT
+    )
+    substitution_index = next(
+        index for index, event in enumerate(runner.events)
+        if event.event_type == EventType.SUBSTITUTION
+        and dict(event.details)["reason"] == "foul_disqualification"
+    )
+    assert foul_out_index < substitution_index
+
+    resumed = MatchSession(inputs, json.loads(json.dumps(runner.snapshot())))
+    resumed_snapshot = resumed.snapshot()
+    assert fouler.id in resumed_snapshot["disqualified_players"]
+    assert fouler.id not in resumed_snapshot["active_lineups"][inputs.away.id]
+
+
+def test_six_foul_limit_is_explicit_when_no_substitute_is_eligible():
+    exhibition = fictional_exhibition_inputs(616)
+    home = replace(exhibition.home, players=exhibition.home.players[:5])
+    away = replace(exhibition.away, players=exhibition.away.players[:5])
+    inputs = replace(exhibition, home=home, away=away)
+    runner = _MatchRunner(inputs)
+    runner.begin()
+    fouler = inputs.away.active_players[0]
+    runner.player_stats[fouler.id].personal_fouls = 5
+
+    runner._shooting_foul(
+        offense_id=inputs.home.id,
+        defense_id=inputs.away.id,
+        shooter=inputs.home.active_players[0],
+        fouler=fouler,
+        shot_value=2,
+        possession_id="test-possession",
+    )
+
+    assert fouler.id in runner.active_lineups[inputs.away.id]
+    assert fouler.id not in runner.disqualified_players
+    assert any(event.event_type == EventType.FOUL_LIMIT_EXCEPTION for event in runner.events)
 
 
 def test_every_missed_field_goal_is_followed_by_a_rebound_event():

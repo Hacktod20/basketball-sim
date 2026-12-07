@@ -325,7 +325,7 @@ class Handler(BaseHTTPRequestHandler):
                 SELECT match_id,points,field_goals_made,field_goals_attempted,
                        three_pointers_made,three_pointers_attempted,
                        free_throws_made,free_throws_attempted,rebounds,assists,turnovers,
-                       minutes_seconds
+                       minutes_seconds,personal_fouls
                 FROM player_box_scores WHERE player_id=%s AND world_id=%s
                 ORDER BY match_id DESC LIMIT 50
                 """,
@@ -342,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
                 ("match_id", "points", "field_goals_made", "field_goals_attempted",
                  "three_pointers_made", "three_pointers_attempted",
                  "free_throws_made", "free_throws_attempted", "rebounds",
-                 "assists", "turnovers", "minutes_seconds"),
+                 "assists", "turnovers", "minutes_seconds", "personal_fouls"),
             ),
         })
 
@@ -384,7 +384,7 @@ class Handler(BaseHTTPRequestHandler):
                 SELECT player_id,team_id,points,field_goals_made,field_goals_attempted,
                        three_pointers_made,three_pointers_attempted,
                        free_throws_made,free_throws_attempted,rebounds,assists,turnovers,
-                       minutes_seconds
+                       minutes_seconds,personal_fouls
                 FROM player_box_scores
                 WHERE world_id=%s AND match_id=%s ORDER BY team_id,player_id
                 """,
@@ -400,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
                  "field_goals_attempted", "three_pointers_made",
                  "three_pointers_attempted", "free_throws_made",
                  "free_throws_attempted", "rebounds", "assists", "turnovers",
-                 "minutes_seconds"),
+                 "minutes_seconds", "personal_fouls"),
             ),
         )
 

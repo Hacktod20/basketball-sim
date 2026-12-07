@@ -91,11 +91,12 @@ Added a standard-library Python prototype under `src/basketball_sim/`:
   `basketball-sim` command is registered in `pyproject.toml`.
 - `tests/test_match_engine.py` checks deterministic replay, event ordering,
   score/box-score reconciliation, shot/rebound behavior, team input validation,
-  checkpoint recovery, fatigue-driven substitutions, and playing-time totals.
+  checkpoint recovery, fatigue-driven substitutions, foul-out substitutions,
+  and playing-time totals.
 
 The prototype emits ordered events for game/period boundaries, possessions,
 selected actions, turnovers, shots, shooting fouls/free throws, assists,
-rebounds, substitutions, and final results. Fatigue accumulates while players
+rebounds, personal fouls, foul-outs, substitutions, and final results. Fatigue accumulates while players
 are on court and recovers while they are on the bench; it affects player
 selection and outcome probabilities. Minutes are derived from simulated game
 time. Its score and basic player box scores are calculated from those
@@ -131,8 +132,11 @@ This code is a first executable model, not an NBA-quality or production engine:
   formulas. The values have not been calibrated against lawful reference data.
 - Fatigue and substitutions are simplified prototype mechanics, not
   calibrated physiological models or a complete coaching/rotation policy.
-- It has no injury/player availability, foul-out rules, or full
-  possession/shot-clock/rules adjudication.
+- Foul-out tracking covers shooting fouls only; it does not yet model team
+  foul bonuses, non-shooting foul types, or all disqualification edge cases.
+- It has no injury/player availability or full possession/shot-clock/rules
+  adjudication. If no eligible substitute exists, six-foul continuation is
+  explicitly emitted as a prototype exception rather than full NBA handling.
 - It does not yet cover the full NBA ruleset, referee/scorer judgments,
   complete team-foul/timeout state, all violations, or all special cases.
 - The event/result state is in memory only. There is no snapshot recovery,

@@ -357,8 +357,8 @@ def _upsert_player_box_scores(
                 field_goals_made,field_goals_attempted,
                 three_pointers_made,three_pointers_attempted,
                 free_throws_made,free_throws_attempted,rebounds,assists,turnovers,
-                minutes_seconds
-            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                minutes_seconds,personal_fouls
+            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (match_id,player_id) DO UPDATE SET
                 points=EXCLUDED.points,
                 field_goals_made=EXCLUDED.field_goals_made,
@@ -369,7 +369,8 @@ def _upsert_player_box_scores(
                 free_throws_attempted=EXCLUDED.free_throws_attempted,
                 rebounds=EXCLUDED.rebounds,assists=EXCLUDED.assists,
                 turnovers=EXCLUDED.turnovers,
-                minutes_seconds=EXCLUDED.minutes_seconds
+                minutes_seconds=EXCLUDED.minutes_seconds,
+                personal_fouls=EXCLUDED.personal_fouls
             """,
             (
                 WORLD_ID, match_id, line.player_id, line.team_id, line.points,
@@ -377,6 +378,7 @@ def _upsert_player_box_scores(
                 line.three_pointers_made, line.three_pointers_attempted,
                 line.free_throws_made, line.free_throws_attempted,
                 line.rebounds, line.assists, line.turnovers, line.minutes_seconds,
+                line.personal_fouls,
             ),
         )
 

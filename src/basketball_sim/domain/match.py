@@ -13,8 +13,9 @@ import random
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 
-ENGINE_VERSION = "match-prototype-0.2.0"
+ENGINE_VERSION = "match-prototype-0.3.0"
 PROTOTYPE_RULESET = "nba-format-prototype-2026-27-v1"
+PERSONAL_FOUL_LIMIT = 6
 
 type DetailValue = str | int | float | bool | None
 
@@ -30,6 +31,8 @@ class EventType(StrEnum):
     SHOT_MADE = "SHOT_MADE"
     SHOT_MISSED = "SHOT_MISSED"
     FOUL_CALLED = "FOUL_CALLED"
+    FOUL_LIMIT_EXCEPTION = "FOUL_LIMIT_EXCEPTION"
+    PLAYER_FOULED_OUT = "PLAYER_FOULED_OUT"
     ASSIST_RECORDED = "ASSIST_RECORDED"
     FREE_THROW_SEQUENCE_AWARDED = "FREE_THROW_SEQUENCE_AWARDED"
     FREE_THROW_ATTEMPTED = "FREE_THROW_ATTEMPTED"
@@ -168,6 +171,7 @@ class PlayerBoxScore:
     assists: int = 0
     turnovers: int = 0
     minutes_seconds: int = 0
+    personal_fouls: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +215,7 @@ class _MutableBoxScore:
     assists: int = 0
     turnovers: int = 0
     minutes_seconds: int = 0
+    personal_fouls: int = 0
 
 
 class _MatchRunner:
@@ -247,6 +252,7 @@ class _MatchRunner:
             for team in (inputs.home, inputs.away)
         }
         self.player_fatigue = {player_id: 0.0 for player_id in self.player_stats}
+        self.disqualified_players: set[str] = set()
 
     def emit(
         self,
@@ -370,7 +376,7 @@ class _MatchRunner:
 
     def snapshot(self) -> dict[str, object]:
         state: dict[str, object] = {
-            "snapshot_schema_version": 2,
+            "snapshot_schema_version": 3,
             "engine_version": ENGINE_VERSION,
             "ruleset_version": self.inputs.ruleset_version,
             "match_id": self.inputs.match_id,
@@ -390,6 +396,7 @@ class _MatchRunner:
                 for team_id, player_ids in self.active_lineups.items()
             },
             "player_fatigue": self.player_fatigue.copy(),
+            "disqualified_players": sorted(self.disqualified_players),
             "player_stats": {
                 player_id: asdict(stats) for player_id, stats in self.player_stats.items()
             },
@@ -407,10 +414,12 @@ class _MatchRunner:
         ).hexdigest()
         if expected_checksum != checksum:
             raise ValueError("snapshot checksum is invalid")
-        if snapshot.get("snapshot_schema_version") != 2:
+        snapshot_version = snapshot.get("snapshot_schema_version")
+        previous_engine = snapshot.get("engine_version") == "match-prototype-0.2.0"
+        if snapshot_version == 2 and previous_engine:
+            pass
+        elif snapshot_version != 3 or snapshot.get("engine_version") != ENGINE_VERSION:
             raise ValueError("unsupported snapshot schema version")
-        if snapshot.get("engine_version") != ENGINE_VERSION:
-            raise ValueError("snapshot engine version does not match the runtime")
         if snapshot.get("ruleset_version") != self.inputs.ruleset_version:
             raise ValueError("snapshot ruleset version does not match the inputs")
         if snapshot.get("prng_state_version") != self.rng.getstate()[0]:
@@ -471,6 +480,23 @@ class _MatchRunner:
         self.player_fatigue = {
             player_id: float(value) for player_id, value in fatigue.items()
         }
+        disqualified = snapshot.get("disqualified_players", [])
+        if (
+            not isinstance(disqualified, list)
+            or not set(disqualified).issubset(self.player_stats)
+        ):
+            raise ValueError("snapshot disqualified player set does not match the inputs")
+        self.disqualified_players = set(disqualified)
+        if any(
+            self.player_stats[player_id].personal_fouls < PERSONAL_FOUL_LIMIT
+            for player_id in self.disqualified_players
+        ):
+            raise ValueError("snapshot contains an ineligible disqualified player")
+        if any(
+            self.disqualified_players.intersection(player_ids)
+            for player_ids in self.active_lineups.values()
+        ):
+            raise ValueError("snapshot lineup contains a disqualified player")
 
     def simulate(self) -> MatchResult:
         self.begin()
@@ -685,14 +711,22 @@ class _MatchRunner:
         possession_id: str,
     ) -> str | None:
         free_throw_count = shot_value
+        fouler_stats = self.player_stats[fouler.id]
+        fouler_stats.personal_fouls += 1
         self.emit(
             EventType.FOUL_CALLED,
             team_id=defense_id,
             player_id=fouler.id,
             foul_type="shooting",
             shooter_id=shooter.id,
+            personal_fouls=fouler_stats.personal_fouls,
             possession_id=possession_id,
         )
+        if fouler_stats.personal_fouls >= PERSONAL_FOUL_LIMIT:
+            defense = (
+                self.inputs.home if defense_id == self.inputs.home.id else self.inputs.away
+            )
+            self._disqualify_player(defense, fouler)
         self.emit(
             EventType.FREE_THROW_SEQUENCE_AWARDED,
             team_id=offense_id,
@@ -799,19 +833,17 @@ class _MatchRunner:
 
     def _manage_rotations(self, team: TeamProfile) -> None:
         lineup = self.active_lineups[team.id]
-        bench = [player for player in team.players if player.id not in lineup]
+        bench = [
+            player
+            for player in team.players
+            if player.id not in lineup and player.id not in self.disqualified_players
+        ]
         if not bench:
             return
         outgoing_id = max(lineup, key=lambda player_id: self.player_fatigue[player_id])
         if self.player_fatigue[outgoing_id] < 60:
             return
-        incoming = max(
-            bench,
-            key=lambda player: (
-                player.stamina - self.player_fatigue[player.id]
-                + player.decision_making * 0.1
-            ),
-        )
+        incoming = self._best_replacement(bench)
         outgoing = self.players_by_id[outgoing_id]
         lineup[lineup.index(outgoing_id)] = incoming.id
         self.emit(
@@ -822,6 +854,53 @@ class _MatchRunner:
             reason="fatigue",
             incoming_fatigue=self.player_fatigue[incoming.id],
             outgoing_fatigue=self.player_fatigue[outgoing.id],
+        )
+
+    def _disqualify_player(self, team: TeamProfile, player: PlayerProfile) -> None:
+        lineup = self.active_lineups[team.id]
+        lineup_index = lineup.index(player.id)
+        bench = [
+            candidate
+            for candidate in team.players
+            if candidate.id not in lineup
+            and candidate.id not in self.disqualified_players
+        ]
+        if not bench:
+            self.emit(
+                EventType.FOUL_LIMIT_EXCEPTION,
+                team_id=team.id,
+                player_id=player.id,
+                personal_fouls=self.player_stats[player.id].personal_fouls,
+                reason="no_eligible_substitute",
+            )
+            return
+        self.disqualified_players.add(player.id)
+        lineup.pop(lineup_index)
+        self.emit(
+            EventType.PLAYER_FOULED_OUT,
+            team_id=team.id,
+            player_id=player.id,
+            personal_fouls=self.player_stats[player.id].personal_fouls,
+        )
+        incoming = self._best_replacement(bench)
+        lineup.insert(lineup_index, incoming.id)
+        self.emit(
+            EventType.SUBSTITUTION,
+            team_id=team.id,
+            player_id=incoming.id,
+            outgoing_player_id=player.id,
+            reason="foul_disqualification",
+            incoming_fatigue=self.player_fatigue[incoming.id],
+            outgoing_fatigue=self.player_fatigue[player.id],
+        )
+
+    def _best_replacement(self, players: list[PlayerProfile]) -> PlayerProfile:
+        return max(
+            players,
+            key=lambda player: (
+                player.stamina - self.player_fatigue[player.id]
+                + player.decision_making * 0.1
+            ),
         )
 
     def _apply_fatigue(
@@ -878,6 +957,7 @@ class _MatchRunner:
                     assists=mutable.assists,
                     turnovers=mutable.turnovers,
                     minutes_seconds=mutable.minutes_seconds,
+                    personal_fouls=mutable.personal_fouls,
                 )
             )
         return tuple(lines)

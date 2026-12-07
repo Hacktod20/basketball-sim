@@ -7,8 +7,10 @@ not a score selected at tip-off and revealed afterward.
 **Current implementation boundary:** The Python prototype implements a
 deterministic, action-level exhibition using fictional profiles. It tracks
 fatigue and minutes, selects substitutions at possession boundaries, and lets
-fatigue influence player selection and shot/turnover probabilities. It does
-not yet model complete NBA rules, live wall-clock pacing, or calibrated
+fatigue influence player selection and shot/turnover probabilities. Shooting
+fouls update personal-foul totals and the sixth foul disqualifies a player,
+with an eligible bench replacement. These are prototype rules, not a complete
+NBA adjudication model. It also lacks live wall-clock pacing and calibrated
 player/team statistics. Its plausible-looking score output is not evidence
 of NBA accuracy.
 
