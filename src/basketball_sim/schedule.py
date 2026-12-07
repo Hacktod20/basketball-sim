@@ -18,6 +18,10 @@ class ScheduleValidationError(ValueError):
     """Raised when league inputs or a generated schedule violate constraints."""
 
 
+def _canonical_pair(left: str, right: str) -> tuple[str, str]:
+    return (left, right) if left < right else (right, left)
+
+
 @dataclass(frozen=True, slots=True)
 class Fixture:
     id: str
@@ -150,7 +154,7 @@ def validate_schedule(schedule: SeasonSchedule, teams: Iterable[Team]) -> None:
         games_played[home] += 1
         games_played[away] += 1
         home_games[home] += 1
-        pair = tuple(sorted((home, away)))
+        pair = _canonical_pair(home, away)
         opponent_counts[pair] += 1
         home_pair_counts[(home, away)] += 1
         date_game_counts[game_date] += 1
@@ -179,7 +183,7 @@ def validate_schedule(schedule: SeasonSchedule, teams: Iterable[Team]) -> None:
         for right in teams:
             if left.id >= right.id:
                 continue
-            actual = opponent_counts[tuple(sorted((left.id, right.id)))]
+            actual = opponent_counts[_canonical_pair(left.id, right.id)]
             if left.conference != right.conference:
                 expected = 2
             elif left.division == right.division:
@@ -206,20 +210,22 @@ def validate_schedule(schedule: SeasonSchedule, teams: Iterable[Team]) -> None:
 
     for team in teams:
         intra_division_four = sum(
-            1
+            (
+                other.id != team.id
+                and other.conference == team.conference
+                and other.division != team.division
+                and opponent_counts[_canonical_pair(team.id, other.id)] == 4
+            )
             for other in teams
-            if other.id != team.id
-            and other.conference == team.conference
-            and other.division != team.division
-            and opponent_counts[tuple(sorted((team.id, other.id)))] == 4
         )
         intra_division_three = sum(
-            1
+            (
+                other.id != team.id
+                and other.conference == team.conference
+                and other.division != team.division
+                and opponent_counts[_canonical_pair(team.id, other.id)] == 3
+            )
             for other in teams
-            if other.id != team.id
-            and other.conference == team.conference
-            and other.division != team.division
-            and opponent_counts[tuple(sorted((team.id, other.id)))] == 3
         )
         if (intra_division_four, intra_division_three) != (6, 4):
             raise ScheduleValidationError(
@@ -249,7 +255,7 @@ def _generate_opponent_pairs(teams: tuple[Team, ...], seed: str) -> list[tuple[s
     by_id = {team.id: team for team in teams}
 
     def add_pair(left: Team, right: Team, games: int) -> None:
-        counts[tuple(sorted((left.id, right.id)))] = games
+        counts[_canonical_pair(left.id, right.id)] = games
 
     for index, left in enumerate(teams):
         for right in teams[index + 1 :]:
@@ -281,7 +287,7 @@ def _generate_opponent_pairs(teams: tuple[Team, ...], seed: str) -> list[tuple[s
             for left_index, left in enumerate(left_members):
                 for offset in (0, 1, 2):
                     right = right_members[(left_index + offset) % 5]
-                    pair = tuple(sorted((left.id, right.id)))
+                    pair = _canonical_pair(left.id, right.id)
                     counts[pair] += 1
 
     if any(team_id not in by_id for pair in counts for team_id in pair):
@@ -291,21 +297,21 @@ def _generate_opponent_pairs(teams: tuple[Team, ...], seed: str) -> list[tuple[s
     orientation = _balanced_orientation(three_game_edges, seed)
     games: list[tuple[str, str, int]] = []
     for pair, count in sorted(counts.items()):
-        left, right = pair
+        left_id, right_id = pair
         if count == 4:
             games.extend(
                 [
-                    (left, right, 1),
-                    (right, left, 2),
-                    (left, right, 3),
-                    (right, left, 4),
+                    (left_id, right_id, 1),
+                    (right_id, left_id, 2),
+                    (left_id, right_id, 3),
+                    (right_id, left_id, 4),
                 ]
             )
         elif count == 2:
-            games.extend([(left, right, 1), (right, left, 2)])
+            games.extend([(left_id, right_id, 1), (right_id, left_id, 2)])
         elif count == 3:
             home_team = orientation[pair]
-            away_team = right if home_team == left else left
+            away_team = right_id if home_team == left_id else left_id
             games.extend([(home_team, away_team, 1), (home_team, away_team, 2)])
             games.append((away_team, home_team, 3))
         else:
@@ -346,7 +352,7 @@ def _balanced_orientation(
                 stack.append(neighbor)
             circuit.reverse()
             for left, right in zip(circuit, circuit[1:], strict=False):
-                orientation[tuple(sorted((left, right)))] = left
+                orientation[_canonical_pair(left, right)] = left
 
     if unused or len(orientation) != len(edges):
         raise ScheduleValidationError("could not orient the three-game opponent graph")

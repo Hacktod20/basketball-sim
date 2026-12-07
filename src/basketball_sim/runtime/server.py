@@ -7,6 +7,7 @@ import os
 import time
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 import psycopg
@@ -32,7 +33,10 @@ def _json_default(value: object) -> str:
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
-def rows_as_dicts(rows: list[tuple], names: tuple[str, ...]) -> list[dict[str, object]]:
+def rows_as_dicts(
+    rows: list[tuple[Any, ...]],
+    names: tuple[str, ...],
+) -> list[dict[str, object]]:
     return [dict(zip(names, row, strict=True)) for row in rows]
 
 

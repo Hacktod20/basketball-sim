@@ -426,20 +426,29 @@ class _MatchRunner:
             raise ValueError("snapshot random-generator state version is unsupported")
         if snapshot.get("match_id") != self.inputs.match_id:
             raise ValueError("snapshot match_id does not match the inputs")
-        self.started = bool(snapshot["started"])
-        self.finished = bool(snapshot["finished"])
-        self.period = int(snapshot["period"])
-        self.clock = int(snapshot["clock"])
-        self.offense_id = str(snapshot["offense_id"])
+        started = snapshot.get("started")
+        finished = snapshot.get("finished")
+        offense_id = snapshot.get("offense_id")
+        if not isinstance(started, bool) or not isinstance(finished, bool):
+            raise ValueError("snapshot match status is invalid")
+        if not isinstance(offense_id, str):
+            raise ValueError("snapshot possessing team is invalid")
+        self.started = started
+        self.finished = finished
+        self.period = _snapshot_int(snapshot, "period")
+        self.clock = _snapshot_int(snapshot, "clock")
+        self.offense_id = offense_id
         if self.offense_id not in (self.inputs.home.id, self.inputs.away.id):
             raise ValueError("snapshot has an unknown possessing team")
-        self.home_score = int(snapshot["home_score"])
-        self.away_score = int(snapshot["away_score"])
-        self.possession_index = int(snapshot["possession_index"])
-        self.event_sequence = int(snapshot["event_sequence"])
-        self.rng.setstate(_nested_tuples(snapshot["rng_state"]))
+        self.home_score = _snapshot_int(snapshot, "home_score")
+        self.away_score = _snapshot_int(snapshot, "away_score")
+        self.possession_index = _snapshot_int(snapshot, "possession_index")
+        self.event_sequence = _snapshot_int(snapshot, "event_sequence")
+        self.rng.setstate(_restore_rng_state(snapshot.get("rng_state")))
         self.events = []
-        stats = snapshot["player_stats"]
+        stats = snapshot.get("player_stats")
+        if not isinstance(stats, dict):
+            raise ValueError("snapshot player stats are invalid")
         if set(stats) != set(self.player_stats):
             raise ValueError("snapshot player set does not match the inputs")
         self.player_stats = {
@@ -995,10 +1004,37 @@ def _nested_lists(value: object) -> object:
     return value
 
 
-def _nested_tuples(value: object) -> object:
-    if isinstance(value, list):
-        return tuple(_nested_tuples(item) for item in value)
+def _snapshot_int(snapshot: dict[str, object], key: str) -> int:
+    value = snapshot.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"snapshot {key} is invalid")
     return value
+
+
+def _restore_rng_state(value: object) -> tuple[int, tuple[int, ...], float | None]:
+    if not isinstance(value, list) or len(value) != 3:
+        raise ValueError("snapshot random-generator state is invalid")
+    version, internal_state, gaussian_value = value
+    if (
+        not isinstance(version, int)
+        or isinstance(version, bool)
+        or not isinstance(internal_state, list)
+        or any(not isinstance(item, int) or isinstance(item, bool) for item in internal_state)
+        or (
+            gaussian_value is not None
+            and (
+                not isinstance(gaussian_value, (int, float))
+                or isinstance(gaussian_value, bool)
+                or not math.isfinite(gaussian_value)
+            )
+        )
+    ):
+        raise ValueError("snapshot random-generator state is invalid")
+    return (
+        version,
+        tuple(internal_state),
+        None if gaussian_value is None else float(gaussian_value),
+    )
 
 
 def _clamp(value: float, lower: float, upper: float) -> float:

@@ -17,11 +17,11 @@ import psycopg
 from basketball_sim.data.fictional_seed import fictional_exhibition_inputs
 from basketball_sim.domain.match import (
     ENGINE_VERSION,
+    PROTOTYPE_RULESET,
     MatchEvent,
     MatchInputs,
     MatchProgress,
     MatchSession,
-    PROTOTYPE_RULESET,
     PlayerBoxScore,
     PlayerProfile,
     TeamProfile,
@@ -176,7 +176,10 @@ def initialize_world() -> None:
             )
 
         cursor.execute("SELECT count(*) FROM fixtures WHERE world_id=%s", (WORLD_ID,))
-        if cursor.fetchone()[0] == 0:
+        fixture_count = cursor.fetchone()
+        if fixture_count is None:
+            raise RuntimeError("Could not read the world fixture count")
+        if fixture_count[0] == 0:
             schedule = generate_regular_season(
                 nba_team_seed(),
                 season_id=SEASON_ID,
@@ -604,7 +607,10 @@ def coordinator_loop() -> None:
                 "SELECT pg_try_advisory_lock(hashtextextended(%s,0))",
                 (WORLD_ID,),
             )
-            if not cursor.fetchone()[0]:
+            lock_result = cursor.fetchone()
+            if lock_result is None:
+                raise RuntimeError("Could not read the coordinator lock result")
+            if not lock_result[0]:
                 raise RuntimeError(f"Another coordinator owns world {WORLD_ID}")
         heartbeat("coordinator", "running", "world scheduler started")
         try:
