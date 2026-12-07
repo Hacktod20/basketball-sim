@@ -84,7 +84,7 @@ def test_calendar_has_no_doubleheaders_and_respects_rolling_week_limit():
             teams_by_date[game_date].add(team_id)
             team_dates[team_id].append(game_date)
 
-    assert max(map(len, teams_by_date.values())) <= 15
+    assert max(len(team_ids) // 2 for team_ids in teams_by_date.values()) <= 15
     for dates in team_dates.values():
         for game_date in dates:
             assert sum(0 <= (game_date - other).days < 7 for other in dates) <= 4
