@@ -1,6 +1,6 @@
 # Basketball Sim — Technology Stack Decision
 
-**Status:** Proposed production-oriented baseline for review  
+**Status:** Production-oriented target baseline; only the initial Python starter host exists today
 **Basis:** [01 — Basketball knowledge, rules and simulation research](./01.md)  
 **Scope:** Autonomous world runtime, 100+ active games, statistical research,
 durable events, live delivery, and a future graphical observer.
@@ -42,6 +42,21 @@ The recommended baseline is:
 This is a coherent stack, not a requirement to build every layer before proving
 the game engine. The client, renderer, and public API consume the autonomous
 world; they do not start or control it.
+
+### Current implementation versus target stack
+
+The repository currently has the Python package, a 30-team seed, generated
+schedule logic, standings aggregation, and a budget-constrained Amazon Linux
+2023 EC2 starter host. PostgreSQL, NATS, the action-based engine, API,
+observability, backups, and clients are not yet deployed. The technology table
+is the target architecture, not an inventory of installed services.
+
+Use lightweight DDD boundaries within the Python monolith: match rules,
+competition progression, and world orchestration remain separate domains.
+PostgreSQL is the durable authority, not a "DDD database." Do not install a
+Redis cache until profiling demonstrates a concrete need; cache only derived,
+rebuildable reads. Defer native C++/Rust work until a benchmark demonstrates a
+Python bottleneck that matters to the agreed service target.
 
 ## 2. What the research implies computationally
 
@@ -316,7 +331,9 @@ the authoritative match runtime.
 
 ### Initial deployment shape
 
-- Ubuntu Server LTS on the chosen cloud VM or dedicated machine.
+- Ubuntu Server LTS is the proposed baseline for a future benchmark host. The
+  already-provisioned budget starter is Amazon Linux 2023 and will be retained
+  for the initial development deployment.
 - Docker Compose for reproducible API, coordinator, workers, PostgreSQL, NATS,
   and observability services on one host.
 - PostgreSQL data on an encrypted durable SSD/block volume, never the container

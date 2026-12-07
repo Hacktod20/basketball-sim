@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = []
 
+[project.scripts]
+basketball-sim = "basketball_sim.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3,<9",

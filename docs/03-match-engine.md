@@ -4,6 +4,12 @@
 **Purpose:** Define how a game becomes a coherent sequence of basketball events,
 not a score selected at tip-off and revealed afterward.
 
+**Current implementation boundary:** The Python prototype implements a
+deterministic, action-level exhibition using fictional profiles and the
+starting five. It does not yet model substitutions, fatigue, complete NBA
+rules, live wall-clock pacing, persistence, or calibrated player/team
+statistics. Its plausible-looking score output is not evidence of NBA accuracy.
+
 ## 1. Engine objective
 
 The match engine takes immutable match inputs and current state, advances

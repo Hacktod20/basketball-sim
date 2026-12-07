@@ -1,6 +1,6 @@
 # Basketball Sim — Build Sequence and Acceptance Tests
 
-**Status:** Proposed delivery plan  
+**Status:** Delivery plan; first implementation milestones in progress
 **Goal:** Build proof of a persistent autonomous basketball world before
 investing in a polished live interface or broad competition coverage.
 
@@ -35,6 +35,61 @@ Decide and record:
 **Exit:** agreed decision record, schedule scope, and data/branding strategy.
 If rights are unknown, proceed with fictional player identities and keep
 franchise display names separately configurable.
+
+### First implementation defaults
+
+Until a separate product decision changes them, the first engine milestone
+uses the following conservative defaults:
+
+- Fictional player profiles and fictional exhibition fixtures; no real-player
+  statistics or roster feed is imported.
+- Generated NBA-format schedules remain separate from the official NBA
+  schedule. The already-built 30-team seed and schedule generator are a
+  structural foundation, not a fully verified league calendar or licensed
+  dataset.
+- CPython is the authoritative engine. Rust or C++ is deferred until a
+  production-equivalent benchmark identifies a hot path Python cannot meet.
+- PostgreSQL is the durable source of truth. No Redis/cache is introduced
+  before a measured read or latency requirement calls for one.
+- NATS JetStream is introduced with live event fan-out, not as the engine's
+  source of truth or a prerequisite for the pure match-engine prototype.
+- The current AWS starter remains the deployment target. It is Amazon Linux
+  2023, not the Ubuntu LTS proposed for a future benchmark host; do not
+  reprovision the starter merely to match that proposal.
+- The first match timing and rules implementation is an explicitly scoped
+  prototype. It is not described as an audited, fully NBA-compliant ruleset
+  or a calibrated real-world game-pacing model.
+
+The requested approximately `$50/month` budget applies to the existing
+`t3a.medium` starter baseline. Keep the first database and runtime on that host
+to avoid adding another billable AWS database or compute service. Revisit
+placement and cost after real workload measurements.
+
+## 2.1 Domain-driven design boundaries
+
+Use lightweight Domain-Driven Design (DDD) to make basketball concepts and
+rules the center of the software. DDD is an approach to organizing code and
+language; it is not a database product or a reason to create a microservice
+for every concept.
+
+Keep these boundaries explicit inside the Python application:
+
+- **Match domain:** game state, player/team inputs, legal actions, rule
+  resolution, ordered match events, and statistics effects.
+- **Competition domain:** season formats, generated fixtures, standings,
+  Cup groups, tie-breaks, and bracket advancement.
+- **World domain:** persisted world clock, due work, coordinator leadership,
+  and outage reconciliation.
+- **Application layer:** use cases that coordinate domains and transaction
+  boundaries without owning basketball rules.
+- **Infrastructure adapters:** PostgreSQL repositories/migrations,
+  scheduling processes, and (when needed) NATS publication.
+
+The match domain must run without a database, broker, web framework, or
+renderer. PostgreSQL stores authoritative state and supports durable job
+claims; it does not determine game outcomes. A cache, if later justified,
+contains rebuildable read projections only and never becomes the source of
+simulation truth.
 
 ## 3. Phase 1 — Pure basketball engine prototype
 

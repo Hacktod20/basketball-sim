@@ -14,6 +14,9 @@ may observe the world; it does not own its clock or control whether it runs.
 6. [06 — Build sequence and acceptance tests](./06-build-and-validation-plan.md)
 7. [07 — Technology stack decision](./07-technology-stack.md)
 8. [08 — NBA-first data and world-time plan](./08-nba-first-world-plan.md)
+9. [09 — Progress and stack status](./09-progress-and-stack-status.md)
+10. [10 — Engineering direction reset](./10-engineering-direction-reset.md)
+11. [11 — Technology decision register](./11-technology-decision-register.md)
 
 ## Status and use
 
@@ -24,6 +27,14 @@ may observe the world; it does not own its clock or control whether it runs.
   database, messaging, analytical, and rendering layers are separate.
 - Document 08 records the selected generated-schedule/real-world-time direction
   and the NBA data, timing, and AWS prerequisites still to resolve.
+- Document 09 is the current implementation checkpoint. It distinguishes
+  completed local work from proposed, undeployed infrastructure and records
+  verification results and remaining milestones.
+- Document 10 re-evaluates the system, compares serious architecture
+  alternatives, selects the initial modular-monolith direction, and records
+  reusable, modified, and deferred components.
+- Document 11 is the major technology choice log. It records alternatives,
+  risks, evidence triggers, and deferred decisions.
 - NBA rules and tournament formats are versioned inputs. Verify the applicable
   official edition before enabling a competition season.
 - Player identities, real statistics, team names, logos and images have separate

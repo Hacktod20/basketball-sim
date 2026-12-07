@@ -1,0 +1,648 @@
+"""Deterministic, event-producing prototype for one basketball match.
+
+This model is an engine scaffold, not a fully audited NBA rules implementation
+or a statistically calibrated representation of real NBA players.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import random
+from dataclasses import dataclass
+from enum import StrEnum
+
+ENGINE_VERSION = "match-prototype-0.1.0"
+PROTOTYPE_RULESET = "nba-format-prototype-2026-27-v1"
+
+type DetailValue = str | int | float | bool | None
+
+
+class EventType(StrEnum):
+    GAME_STARTED = "GAME_STARTED"
+    PERIOD_STARTED = "PERIOD_STARTED"
+    PERIOD_ENDED = "PERIOD_ENDED"
+    POSSESSION_STARTED = "POSSESSION_STARTED"
+    ACTION_CHOSEN = "ACTION_CHOSEN"
+    TURNOVER = "TURNOVER"
+    SHOT_ATTEMPTED = "SHOT_ATTEMPTED"
+    SHOT_MADE = "SHOT_MADE"
+    SHOT_MISSED = "SHOT_MISSED"
+    FOUL_CALLED = "FOUL_CALLED"
+    ASSIST_RECORDED = "ASSIST_RECORDED"
+    FREE_THROW_SEQUENCE_AWARDED = "FREE_THROW_SEQUENCE_AWARDED"
+    FREE_THROW_ATTEMPTED = "FREE_THROW_ATTEMPTED"
+    FREE_THROW_MADE = "FREE_THROW_MADE"
+    FREE_THROW_MISSED = "FREE_THROW_MISSED"
+    REBOUND = "REBOUND"
+    POSSESSION_ENDED = "POSSESSION_ENDED"
+    OVERTIME_STARTED = "OVERTIME_STARTED"
+    GAME_FINAL = "GAME_FINAL"
+
+
+@dataclass(frozen=True, slots=True)
+class PlayerProfile:
+    id: str
+    name: str
+    rim_shooting: int
+    midrange_shooting: int
+    three_point_shooting: int
+    free_throw_shooting: int
+    ball_handling: int
+    passing: int
+    offensive_rebounding: int
+    defensive_rebounding: int
+    defense: int
+    usage: int = 50
+
+    def __post_init__(self) -> None:
+        if not self.id.strip() or not self.name.strip():
+            raise ValueError("player id and name must not be blank")
+        for field_name in (
+            "rim_shooting",
+            "midrange_shooting",
+            "three_point_shooting",
+            "free_throw_shooting",
+            "ball_handling",
+            "passing",
+            "offensive_rebounding",
+            "defensive_rebounding",
+            "defense",
+            "usage",
+        ):
+            value = getattr(self, field_name)
+            if not 0 <= value <= 100:
+                raise ValueError(f"{field_name} must be between 0 and 100")
+
+
+@dataclass(frozen=True, slots=True)
+class TeamProfile:
+    id: str
+    display_name: str
+    players: tuple[PlayerProfile, ...]
+    starting_five_ids: tuple[str, ...]
+    three_point_tendency: int = 36
+
+    def __post_init__(self) -> None:
+        if not self.id.strip() or not self.display_name.strip():
+            raise ValueError("team id and display name must not be blank")
+        if len(self.players) < 5:
+            raise ValueError("a team profile must provide at least five players")
+        player_ids = [player.id for player in self.players]
+        if len(player_ids) != len(set(player_ids)):
+            raise ValueError("player ids must be unique within a team")
+        if len(self.starting_five_ids) != 5 or len(set(self.starting_five_ids)) != 5:
+            raise ValueError("a team profile must name exactly five unique starters")
+        if not set(self.starting_five_ids).issubset(player_ids):
+            raise ValueError("all starting players must be on the team roster")
+        if sum(player.usage for player in self.active_players) == 0:
+            raise ValueError("at least one player must have nonzero usage")
+        if not 0 <= self.three_point_tendency <= 100:
+            raise ValueError("three_point_tendency must be between 0 and 100")
+
+    @property
+    def active_players(self) -> tuple[PlayerProfile, ...]:
+        players_by_id = {player.id: player for player in self.players}
+        return tuple(players_by_id[player_id] for player_id in self.starting_five_ids)
+
+
+@dataclass(frozen=True, slots=True)
+class MatchInputs:
+    match_id: str
+    home: TeamProfile
+    away: TeamProfile
+    seed: int
+    regulation_period_seconds: int = 12 * 60
+    overtime_period_seconds: int = 5 * 60
+    shot_clock_seconds: int = 24
+    ruleset_version: str = PROTOTYPE_RULESET
+
+    def __post_init__(self) -> None:
+        if not self.match_id.strip():
+            raise ValueError("match_id must not be blank")
+        if self.home.id == self.away.id:
+            raise ValueError("home and away team ids must differ")
+        all_player_ids = [player.id for team in (self.home, self.away) for player in team.players]
+        if len(all_player_ids) != len(set(all_player_ids)):
+            raise ValueError("player ids must be unique across both teams")
+        if self.regulation_period_seconds <= 0 or self.overtime_period_seconds <= 0:
+            raise ValueError("period lengths must be positive")
+        if self.shot_clock_seconds <= 0:
+            raise ValueError("shot clock must be positive")
+        if not self.ruleset_version.strip():
+            raise ValueError("ruleset_version must not be blank")
+
+
+@dataclass(frozen=True, slots=True)
+class MatchEvent:
+    match_id: str
+    sequence: int
+    event_id: str
+    event_type: EventType
+    period: int
+    game_clock_remaining_seconds: int
+    team_id: str | None = None
+    player_id: str | None = None
+    points: int = 0
+    details: tuple[tuple[str, DetailValue], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class PlayerBoxScore:
+    player_id: str
+    team_id: str
+    points: int = 0
+    field_goals_made: int = 0
+    field_goals_attempted: int = 0
+    three_pointers_made: int = 0
+    three_pointers_attempted: int = 0
+    free_throws_made: int = 0
+    free_throws_attempted: int = 0
+    rebounds: int = 0
+    assists: int = 0
+    turnovers: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class MatchResult:
+    match_id: str
+    home_team_id: str
+    away_team_id: str
+    home_points: int
+    away_points: int
+    periods_played: int
+    engine_version: str
+    ruleset_version: str
+    events: tuple[MatchEvent, ...]
+    player_box_scores: tuple[PlayerBoxScore, ...]
+
+
+@dataclass(slots=True)
+class _MutableBoxScore:
+    points: int = 0
+    field_goals_made: int = 0
+    field_goals_attempted: int = 0
+    three_pointers_made: int = 0
+    three_pointers_attempted: int = 0
+    free_throws_made: int = 0
+    free_throws_attempted: int = 0
+    rebounds: int = 0
+    assists: int = 0
+    turnovers: int = 0
+
+
+class _MatchRunner:
+    def __init__(self, inputs: MatchInputs) -> None:
+        self.inputs = inputs
+        self.rng = random.Random(inputs.seed)
+        self.events: list[MatchEvent] = []
+        self.home_score = 0
+        self.away_score = 0
+        self.period = 0
+        self.clock = 0
+        self.possession_index = 0
+        self.player_stats = {
+            player.id: _MutableBoxScore()
+            for team in (inputs.home, inputs.away)
+            for player in team.players
+        }
+        self.players_by_id = {
+            player.id: player
+            for team in (inputs.home, inputs.away)
+            for player in team.players
+        }
+        self.team_for_player = {
+            player.id: team.id
+            for team in (inputs.home, inputs.away)
+            for player in team.players
+        }
+
+    def emit(
+        self,
+        event_type: EventType,
+        *,
+        team_id: str | None = None,
+        player_id: str | None = None,
+        points: int = 0,
+        **details: DetailValue,
+    ) -> None:
+        sequence = len(self.events) + 1
+        event_id = hashlib.sha256(
+            f"{self.inputs.match_id}|{sequence}|{event_type.value}".encode()
+        ).hexdigest()
+        self.events.append(
+            MatchEvent(
+                match_id=self.inputs.match_id,
+                sequence=sequence,
+                event_id=event_id,
+                event_type=event_type,
+                period=self.period,
+                game_clock_remaining_seconds=self.clock,
+                team_id=team_id,
+                player_id=player_id,
+                points=points,
+                details=tuple(sorted(details.items())),
+            )
+        )
+
+    def add_points(self, team_id: str, player_id: str, points: int) -> None:
+        self.player_stats[player_id].points += points
+        if team_id == self.inputs.home.id:
+            self.home_score += points
+        else:
+            self.away_score += points
+
+    def current_score(self, team_id: str) -> int:
+        return self.home_score if team_id == self.inputs.home.id else self.away_score
+
+    def simulate(self) -> MatchResult:
+        self.emit(EventType.GAME_STARTED, ruleset_version=self.inputs.ruleset_version)
+        offense_id = self.inputs.home.id
+        self.period = 1
+
+        while True:
+            period_length = (
+                self.inputs.regulation_period_seconds
+                if self.period <= 4
+                else self.inputs.overtime_period_seconds
+            )
+            self.clock = period_length
+            if self.period > 4:
+                self.emit(EventType.OVERTIME_STARTED)
+            self.emit(
+                EventType.PERIOD_STARTED,
+                period_kind="regulation" if self.period <= 4 else "overtime",
+            )
+
+            while self.clock > 0:
+                offense_id = self._simulate_possession(offense_id)
+
+            self.emit(EventType.PERIOD_ENDED)
+            if self.period >= 4 and self.home_score != self.away_score:
+                break
+
+            self.period += 1
+            if self.period > 4:
+                offense_id = self.inputs.home.id if self.period % 2 == 1 else self.inputs.away.id
+
+        self.emit(
+            EventType.GAME_FINAL,
+            home_points=self.home_score,
+            away_points=self.away_score,
+        )
+        return MatchResult(
+            match_id=self.inputs.match_id,
+            home_team_id=self.inputs.home.id,
+            away_team_id=self.inputs.away.id,
+            home_points=self.home_score,
+            away_points=self.away_score,
+            periods_played=self.period,
+            engine_version=ENGINE_VERSION,
+            ruleset_version=self.inputs.ruleset_version,
+            events=tuple(self.events),
+            player_box_scores=self._box_scores(),
+        )
+
+    def _simulate_possession(self, offense_id: str) -> str:
+        defense_id = (
+            self.inputs.away.id if offense_id == self.inputs.home.id else self.inputs.home.id
+        )
+        offense = self.inputs.home if offense_id == self.inputs.home.id else self.inputs.away
+        defense = self.inputs.home if defense_id == self.inputs.home.id else self.inputs.away
+        self.possession_index += 1
+        possession_id = f"{self.inputs.match_id}-p{self.possession_index}"
+        self.emit(
+            EventType.POSSESSION_STARTED,
+            team_id=offense_id,
+            possession_id=possession_id,
+        )
+        shot_clock = self.inputs.shot_clock_seconds
+
+        for _ in range(4):
+            if self.clock <= 0:
+                break
+            offense_players = offense.active_players
+            defense_players = defense.active_players
+            handler = self._choose_player(offense_players)
+            primary_defender = self._choose_player(defense_players)
+            action = self.rng.choice(
+                ("pick_and_roll", "drive", "isolation", "off_ball_action", "post_up")
+            )
+            self.emit(
+                EventType.ACTION_CHOSEN,
+                team_id=offense_id,
+                player_id=handler.id,
+                action=action,
+                defender_id=primary_defender.id,
+            )
+
+            action_seconds = self.rng.randint(8, 18)
+            elapsed = min(action_seconds, self.clock, shot_clock)
+            self.clock -= elapsed
+            shot_clock -= elapsed
+            if shot_clock <= 0 and self.clock > 0:
+                self.player_stats[handler.id].turnovers += 1
+                self.emit(
+                    EventType.TURNOVER,
+                    team_id=offense_id,
+                    player_id=handler.id,
+                    turnover_type="shot_clock",
+                    possession_id=possession_id,
+                )
+                self.emit(
+                    EventType.POSSESSION_ENDED,
+                    team_id=offense_id,
+                    possession_id=possession_id,
+                    reason="shot_clock_violation",
+                )
+                return defense_id
+
+            turnover_chance = _clamp(
+                0.105
+                + (50 - handler.ball_handling) * 0.0015
+                + (primary_defender.defense - 50) * 0.0007,
+                0.035,
+                0.22,
+            )
+            if self.rng.random() < turnover_chance:
+                self.player_stats[handler.id].turnovers += 1
+                self.emit(
+                    EventType.TURNOVER,
+                    team_id=offense_id,
+                    player_id=handler.id,
+                    turnover_type="live_ball",
+                    possession_id=possession_id,
+                )
+                self.emit(
+                    EventType.POSSESSION_ENDED,
+                    team_id=offense_id,
+                    possession_id=possession_id,
+                    reason="turnover",
+                )
+                return defense_id
+
+            shot_value = 3 if self.rng.randrange(100) < offense.three_point_tendency else 2
+            if shot_value == 3:
+                zone = "three_point"
+                shooting_skill = handler.three_point_shooting
+            else:
+                zone = self.rng.choice(("at_rim", "midrange"))
+                shooting_skill = (
+                    handler.rim_shooting if zone == "at_rim" else handler.midrange_shooting
+                )
+
+            foul_chance = 0.055 + max(0, handler.rim_shooting - 50) * 0.0004
+            if zone == "at_rim":
+                foul_chance += 0.025
+            if self.rng.random() < foul_chance:
+                next_team_id = self._shooting_foul(
+                    offense_id=offense_id,
+                    defense_id=defense_id,
+                    shooter=handler,
+                    fouler=primary_defender,
+                    shot_value=shot_value,
+                    possession_id=possession_id,
+                )
+                if next_team_id is not None:
+                    return next_team_id
+                shot_clock = 14
+                continue
+
+            self.player_stats[handler.id].field_goals_attempted += 1
+            if shot_value == 3:
+                self.player_stats[handler.id].three_pointers_attempted += 1
+            self.emit(
+                EventType.SHOT_ATTEMPTED,
+                team_id=offense_id,
+                player_id=handler.id,
+                shot_value=shot_value,
+                zone=zone,
+                action=action,
+                possession_id=possession_id,
+            )
+            base_probability = {"at_rim": 0.59, "midrange": 0.41, "three_point": 0.355}[zone]
+            make_probability = _clamp(
+                base_probability
+                + (shooting_skill - 50) * 0.0035
+                - (primary_defender.defense - 50) * 0.0012,
+                0.08,
+                0.88,
+            )
+            if self.rng.random() < make_probability:
+                self.player_stats[handler.id].field_goals_made += 1
+                if shot_value == 3:
+                    self.player_stats[handler.id].three_pointers_made += 1
+                self.add_points(offense_id, handler.id, shot_value)
+                self.emit(
+                    EventType.SHOT_MADE,
+                    team_id=offense_id,
+                    player_id=handler.id,
+                    points=shot_value,
+                    shot_value=shot_value,
+                    zone=zone,
+                    possession_id=possession_id,
+                )
+                assister = self._maybe_assist(offense, shooter_id=handler.id)
+                if assister is not None:
+                    self.player_stats[assister.id].assists += 1
+                    self.emit(
+                        EventType.ASSIST_RECORDED,
+                        team_id=offense_id,
+                        player_id=assister.id,
+                        assisted_shooter_id=handler.id,
+                        possession_id=possession_id,
+                    )
+                self.emit(
+                    EventType.POSSESSION_ENDED,
+                    team_id=offense_id,
+                    possession_id=possession_id,
+                    reason="made_field_goal",
+                )
+                return defense_id
+
+            self.emit(
+                EventType.SHOT_MISSED,
+                team_id=offense_id,
+                player_id=handler.id,
+                shot_value=shot_value,
+                zone=zone,
+                possession_id=possession_id,
+            )
+            offensive_rebound = self._resolve_rebound(
+                offense=offense,
+                defense=defense,
+                offense_id=offense_id,
+                possession_id=possession_id,
+                shot_value=shot_value,
+            )
+            if not offensive_rebound:
+                self.emit(
+                    EventType.POSSESSION_ENDED,
+                    team_id=offense_id,
+                    possession_id=possession_id,
+                    reason="defensive_rebound",
+                )
+                return defense_id
+            shot_clock = 14
+
+        self.emit(
+            EventType.POSSESSION_ENDED,
+            team_id=offense_id,
+            possession_id=possession_id,
+            reason="possession_action_limit",
+        )
+        return defense_id
+
+    def _shooting_foul(
+        self,
+        *,
+        offense_id: str,
+        defense_id: str,
+        shooter: PlayerProfile,
+        fouler: PlayerProfile,
+        shot_value: int,
+        possession_id: str,
+    ) -> str | None:
+        free_throw_count = shot_value
+        self.emit(
+            EventType.FOUL_CALLED,
+            team_id=defense_id,
+            player_id=fouler.id,
+            foul_type="shooting",
+            shooter_id=shooter.id,
+            possession_id=possession_id,
+        )
+        self.emit(
+            EventType.FREE_THROW_SEQUENCE_AWARDED,
+            team_id=offense_id,
+            player_id=shooter.id,
+            attempts=free_throw_count,
+            possession_id=possession_id,
+        )
+        for attempt in range(1, free_throw_count + 1):
+            self.player_stats[shooter.id].free_throws_attempted += 1
+            self.emit(
+                EventType.FREE_THROW_ATTEMPTED,
+                team_id=offense_id,
+                player_id=shooter.id,
+                attempt=attempt,
+                attempts=free_throw_count,
+                possession_id=possession_id,
+            )
+            if self.rng.random() < _clamp(shooter.free_throw_shooting / 100, 0.05, 0.98):
+                self.player_stats[shooter.id].free_throws_made += 1
+                self.add_points(offense_id, shooter.id, 1)
+                self.emit(
+                    EventType.FREE_THROW_MADE,
+                    team_id=offense_id,
+                    player_id=shooter.id,
+                    points=1,
+                    attempt=attempt,
+                    possession_id=possession_id,
+                )
+            else:
+                self.emit(
+                    EventType.FREE_THROW_MISSED,
+                    team_id=offense_id,
+                    player_id=shooter.id,
+                    attempt=attempt,
+                    possession_id=possession_id,
+                )
+                if attempt == free_throw_count:
+                    offense = (
+                        self.inputs.home if offense_id == self.inputs.home.id else self.inputs.away
+                    )
+                    defense = (
+                        self.inputs.home if defense_id == self.inputs.home.id else self.inputs.away
+                    )
+                    offensive_rebound = self._resolve_rebound(
+                        offense=offense,
+                        defense=defense,
+                        offense_id=offense_id,
+                        possession_id=possession_id,
+                        shot_value=0,
+                    )
+                    return None if offensive_rebound else defense_id
+        self.emit(
+            EventType.POSSESSION_ENDED,
+            team_id=offense_id,
+            possession_id=possession_id,
+            reason="shooting_foul_free_throws",
+        )
+        return defense_id
+
+    def _resolve_rebound(
+        self,
+        *,
+        offense: TeamProfile,
+        defense: TeamProfile,
+        offense_id: str,
+        possession_id: str,
+        shot_value: int,
+    ) -> bool:
+        offensive_rebounder = self._choose_player(offense.active_players)
+        defensive_rebounder = self._choose_player(defense.active_players)
+        offensive_rebound_chance = _clamp(
+            0.24
+            + (offensive_rebounder.offensive_rebounding - 50) * 0.001
+            - (defensive_rebounder.defensive_rebounding - 50) * 0.0007,
+            0.08,
+            0.42,
+        )
+        is_offensive = self.rng.random() < offensive_rebound_chance
+        rebounder = offensive_rebounder if is_offensive else defensive_rebounder
+        rebound_team = offense.id if is_offensive else defense.id
+        self.player_stats[rebounder.id].rebounds += 1
+        self.emit(
+            EventType.REBOUND,
+            team_id=rebound_team,
+            player_id=rebounder.id,
+            rebound_type="offensive" if is_offensive else "defensive",
+            missed_shot_value=shot_value,
+            possession_id=possession_id,
+        )
+        return is_offensive
+
+    def _choose_player(self, players: tuple[PlayerProfile, ...]) -> PlayerProfile:
+        return self.rng.choices(players, weights=[player.usage for player in players], k=1)[0]
+
+    def _maybe_assist(
+        self,
+        team: TeamProfile,
+        *,
+        shooter_id: str,
+    ) -> PlayerProfile | None:
+        eligible = tuple(player for player in team.active_players if player.id != shooter_id)
+        if not eligible or self.rng.random() >= 0.62:
+            return None
+        return self._choose_player(eligible)
+
+    def _box_scores(self) -> tuple[PlayerBoxScore, ...]:
+        lines: list[PlayerBoxScore] = []
+        for player_id in sorted(self.player_stats):
+            mutable = self.player_stats[player_id]
+            lines.append(
+                PlayerBoxScore(
+                    player_id=player_id,
+                    team_id=self.team_for_player[player_id],
+                    points=mutable.points,
+                    field_goals_made=mutable.field_goals_made,
+                    field_goals_attempted=mutable.field_goals_attempted,
+                    three_pointers_made=mutable.three_pointers_made,
+                    three_pointers_attempted=mutable.three_pointers_attempted,
+                    free_throws_made=mutable.free_throws_made,
+                    free_throws_attempted=mutable.free_throws_attempted,
+                    rebounds=mutable.rebounds,
+                    assists=mutable.assists,
+                    turnovers=mutable.turnovers,
+                )
+            )
+        return tuple(lines)
+
+
+def simulate_game(inputs: MatchInputs) -> MatchResult:
+    """Run a deterministic single-game simulation from immutable match inputs."""
+    return _MatchRunner(inputs).simulate()
+
+
+def _clamp(value: float, lower: float, upper: float) -> float:
+    return min(upper, max(lower, value))
