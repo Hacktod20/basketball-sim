@@ -300,9 +300,9 @@ class _MatchRunner:
     def advance(self, max_possessions: int = 1) -> MatchProgress:
         if max_possessions < 1:
             raise ValueError("max_possessions must be positive")
+        start = len(self.events)
         if not self.started:
             self.begin()
-        start = len(self.events)
         processed = 0
         game_seconds_elapsed = 0
         while processed < max_possessions and not self.finished:
