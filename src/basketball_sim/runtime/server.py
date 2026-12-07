@@ -324,7 +324,8 @@ class Handler(BaseHTTPRequestHandler):
                 """
                 SELECT match_id,points,field_goals_made,field_goals_attempted,
                        three_pointers_made,three_pointers_attempted,
-                       free_throws_made,free_throws_attempted,rebounds,assists,turnovers
+                       free_throws_made,free_throws_attempted,rebounds,assists,turnovers,
+                       minutes_seconds
                 FROM player_box_scores WHERE player_id=%s AND world_id=%s
                 ORDER BY match_id DESC LIMIT 50
                 """,
@@ -341,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
                 ("match_id", "points", "field_goals_made", "field_goals_attempted",
                  "three_pointers_made", "three_pointers_attempted",
                  "free_throws_made", "free_throws_attempted", "rebounds",
-                 "assists", "turnovers"),
+                 "assists", "turnovers", "minutes_seconds"),
             ),
         })
 
@@ -369,6 +370,8 @@ class Handler(BaseHTTPRequestHandler):
             "away_points": row[5],
             "period": row[6],
             "game_clock_remaining_seconds": snapshot.get("clock"),
+            "active_lineups": snapshot.get("active_lineups", {}),
+            "player_fatigue": snapshot.get("player_fatigue", {}),
             "result": row[8],
             "started_at": row[9].isoformat() if row[9] else None,
             "finished_at": row[10].isoformat() if row[10] else None,
@@ -380,7 +383,8 @@ class Handler(BaseHTTPRequestHandler):
                 """
                 SELECT player_id,team_id,points,field_goals_made,field_goals_attempted,
                        three_pointers_made,three_pointers_attempted,
-                       free_throws_made,free_throws_attempted,rebounds,assists,turnovers
+                       free_throws_made,free_throws_attempted,rebounds,assists,turnovers,
+                       minutes_seconds
                 FROM player_box_scores
                 WHERE world_id=%s AND match_id=%s ORDER BY team_id,player_id
                 """,
@@ -395,7 +399,8 @@ class Handler(BaseHTTPRequestHandler):
                 ("player_id", "team_id", "points", "field_goals_made",
                  "field_goals_attempted", "three_pointers_made",
                  "three_pointers_attempted", "free_throws_made",
-                 "free_throws_attempted", "rebounds", "assists", "turnovers"),
+                 "free_throws_attempted", "rebounds", "assists", "turnovers",
+                 "minutes_seconds"),
             ),
         )
 

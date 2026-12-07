@@ -28,16 +28,16 @@ are proposals for later phases, not installed or deployed services.
 
 | Concern | Direction | Current status |
 |---|---|---|
-| Authoritative engine | CPython 3, deterministic domain simulation | Initial local prototype exists |
-| Code organization | Lightweight DDD boundaries: match, competition, world; application and infrastructure adapters | Match domain started; other boundaries remain planned |
-| Durable source of truth | PostgreSQL, initially self-hosted on the existing host | Documented; not installed/configured |
-| Durable job claims | PostgreSQL transactions/leases | Planned; no coordinator or worker exists |
+| Authoritative engine | CPython 3, deterministic domain simulation | Match prototype and checkpointed worker runtime implemented; not yet load- or integration-tested |
+| Code organization | Lightweight DDD boundaries: match, competition, world; application and infrastructure adapters | Match and initial world-runtime boundaries implemented; competition progression remains incomplete |
+| Durable source of truth | PostgreSQL, initially self-hosted on the existing host | PostgreSQL schema, migrations, and transaction-backed runtime code exist; host configuration is operator-managed and deployment is unverified |
+| Durable job claims | PostgreSQL transactions/leases | Coordinator and worker lease code implemented; restart and concurrency behavior still require operator verification |
 | Event fan-out | NATS JetStream after durable event commits | Planned; not installed |
-| API/contracts | FastAPI, Pydantic, SQLAlchemy 2, psycopg 3, Alembic | Planned; not installed |
+| API/contracts | Small standard-library HTTP observer, psycopg 3 persistence | Read-only observation endpoints implemented; no public service deployment |
 | Observer web app | Next.js, React, TypeScript | Future client; not started |
 | Optional graphical observer | Godot 4/GDScript | Future phase; not started |
 | Analytics/calibration | Python with NumPy/SciPy, Statsmodels, Polars/PyArrow, DuckDB, JupyterLab | Research target; not installed as engine dependencies |
-| Initial deployment | Existing Amazon Linux 2023 EC2 starter | Host exists; latest local changes are not deployed |
+| Initial deployment | Existing Amazon Linux 2023 EC2 starter | Host exists; latest runtime changes are not deployed |
 | Future benchmark host | Fixed-performance Linux baseline around 8 vCPU/32 GiB | Measurement proposal only, not a capacity guarantee |
 
 ### Explicitly not selected for the first milestone
@@ -91,12 +91,15 @@ Added a standard-library Python prototype under `src/basketball_sim/`:
   `basketball-sim` command is registered in `pyproject.toml`.
 - `tests/test_match_engine.py` checks deterministic replay, event ordering,
   score/box-score reconciliation, shot/rebound behavior, team input validation,
-  and that only the starting five participates in this prototype.
+  checkpoint recovery, fatigue-driven substitutions, and playing-time totals.
 
 The prototype emits ordered events for game/period boundaries, possessions,
 selected actions, turnovers, shots, shooting fouls/free throws, assists,
-rebounds, and final results. Its score and basic player box scores are
-calculated from those outcomes. It uses a fixed random seed for repeatability.
+rebounds, substitutions, and final results. Fatigue accumulates while players
+are on court and recovers while they are on the bench; it affects player
+selection and outcome probabilities. Minutes are derived from simulated game
+time. Its score and basic player box scores are calculated from those
+outcomes. It uses a fixed random seed for repeatability.
 
 The CLI can be run locally after installation:
 
@@ -126,8 +129,10 @@ This code is a first executable model, not an NBA-quality or production engine:
   connected to a real-time world clock or scheduled tip-off service.
 - It uses a small set of abstract actions and placeholder probability
   formulas. The values have not been calibrated against lawful reference data.
-- It has no substitutions, fatigue, player availability, lineups changing
-  during a game, or full possession/shot-clock/rules adjudication.
+- Fatigue and substitutions are simplified prototype mechanics, not
+  calibrated physiological models or a complete coaching/rotation policy.
+- It has no injury/player availability, foul-out rules, or full
+  possession/shot-clock/rules adjudication.
 - It does not yet cover the full NBA ruleset, referee/scorer judgments,
   complete team-foul/timeout state, all violations, or all special cases.
 - The event/result state is in memory only. There is no snapshot recovery,

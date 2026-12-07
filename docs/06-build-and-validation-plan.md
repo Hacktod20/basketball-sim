@@ -101,7 +101,8 @@ Implement a Python package with no web server or database dependencies:
 - Clock/period/possession state.
 - A minimal action-based offense and defense using abstract zones.
 - Turnovers, fouls, shots, free throws, and rebounds.
-- Substitutions and fatigue only after basic possession/stat invariants work.
+- Expand the initial fatigue/substitution model only after basic
+  possession/stat invariants work.
 - Pure transition result: new state plus ordered events.
 - Fast offline multi-game runner using the same transition logic as live mode.
 

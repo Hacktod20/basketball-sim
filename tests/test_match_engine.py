@@ -112,21 +112,42 @@ def test_events_are_ordered_and_attempts_match_box_score():
         assert line.assists == assists[line.player_id]
 
 
-def test_only_the_starting_five_participates_in_the_current_prototype():
+def test_fatigue_triggers_substitutions_and_tracks_player_minutes():
     inputs = fictional_exhibition_inputs(212)
+    teams = []
+    for team in (inputs.home, inputs.away):
+        players = tuple(
+            replace(player, stamina=0 if player.id in team.starting_five_ids else 100)
+            for player in team.players
+        )
+        teams.append(replace(team, players=players))
+    inputs = replace(inputs, home=teams[0], away=teams[1])
     result = simulate_game(inputs)
 
     for team in (inputs.home, inputs.away):
         starters = set(team.starting_five_ids)
-        for event in result.events:
-            if event.team_id == team.id and event.player_id is not None:
-                assert event.player_id in starters
-
-        bench_lines = (
-            line for line in result.player_box_scores
-            if line.team_id == team.id and line.player_id not in starters
+        substitutions = [
+            event for event in result.events
+            if event.event_type == EventType.SUBSTITUTION and event.team_id == team.id
+        ]
+        assert substitutions
+        assert any(
+            line.team_id == team.id and line.player_id not in starters
+            and line.minutes_seconds > 0
+            for line in result.player_box_scores
         )
-        assert all(line.points == line.field_goals_attempted == 0 for line in bench_lines)
+        assert sum(
+            line.minutes_seconds for line in result.player_box_scores
+            if line.team_id == team.id
+        ) == 5 * (
+            4 * inputs.regulation_period_seconds
+            + max(0, result.periods_played - 4) * inputs.overtime_period_seconds
+        )
+        for event in substitutions:
+            assert dict(event.details)["reason"] == "fatigue"
+            assert dict(event.details)["outgoing_player_id"] in {
+                player.id for player in team.players
+            }
 
 
 def test_every_missed_field_goal_is_followed_by_a_rebound_event():

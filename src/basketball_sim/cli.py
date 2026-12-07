@@ -61,7 +61,8 @@ def _print_result(result: MatchResult) -> None:
                 f"{line.field_goals_made}/{line.field_goals_attempted} FG, "
                 f"{line.three_pointers_made}/{line.three_pointers_attempted} 3P, "
                 f"{line.free_throws_made}/{line.free_throws_attempted} FT, "
-                f"{line.rebounds} REB, {line.assists} AST"
+                f"{line.rebounds} REB, {line.assists} AST, "
+                f"{line.minutes_seconds // 60} MIN"
             )
 
 

@@ -16,10 +16,12 @@ import psycopg
 
 from basketball_sim.data.fictional_seed import fictional_exhibition_inputs
 from basketball_sim.domain.match import (
+    ENGINE_VERSION,
     MatchEvent,
     MatchInputs,
     MatchProgress,
     MatchSession,
+    PROTOTYPE_RULESET,
     PlayerBoxScore,
     PlayerProfile,
     TeamProfile,
@@ -85,6 +87,8 @@ def _profile_for_team(team_id: str) -> TeamProfile:
             defensive_rebounding=player.defensive_rebounding,
             defense=player.defense,
             usage=player.usage,
+            stamina=player.stamina,
+            decision_making=player.decision_making,
         )
         for player in generated.players
     )
@@ -111,11 +115,14 @@ def initialize_world() -> None:
         cursor.execute(
             """
             INSERT INTO worlds(id,status,world_time,engine_version,ruleset_version)
-            VALUES (%s,'running',%s,'match-prototype-0.1.0',
-                    'nba-format-prototype-2026-27-v1')
-            ON CONFLICT (id) DO UPDATE SET status='running',updated_at=now()
+            VALUES (%s,'running',%s,%s,%s)
+            ON CONFLICT (id) DO UPDATE SET
+                status='running',
+                engine_version=EXCLUDED.engine_version,
+                ruleset_version=EXCLUDED.ruleset_version,
+                updated_at=now()
             """,
-            (WORLD_ID, now),
+            (WORLD_ID, now, ENGINE_VERSION, PROTOTYPE_RULESET),
         )
 
         for team in nba_team_seed():
@@ -349,8 +356,9 @@ def _upsert_player_box_scores(
                 world_id,match_id,player_id,team_id,points,
                 field_goals_made,field_goals_attempted,
                 three_pointers_made,three_pointers_attempted,
-                free_throws_made,free_throws_attempted,rebounds,assists,turnovers
-            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                free_throws_made,free_throws_attempted,rebounds,assists,turnovers,
+                minutes_seconds
+            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (match_id,player_id) DO UPDATE SET
                 points=EXCLUDED.points,
                 field_goals_made=EXCLUDED.field_goals_made,
@@ -360,14 +368,15 @@ def _upsert_player_box_scores(
                 free_throws_made=EXCLUDED.free_throws_made,
                 free_throws_attempted=EXCLUDED.free_throws_attempted,
                 rebounds=EXCLUDED.rebounds,assists=EXCLUDED.assists,
-                turnovers=EXCLUDED.turnovers
+                turnovers=EXCLUDED.turnovers,
+                minutes_seconds=EXCLUDED.minutes_seconds
             """,
             (
                 WORLD_ID, match_id, line.player_id, line.team_id, line.points,
                 line.field_goals_made, line.field_goals_attempted,
                 line.three_pointers_made, line.three_pointers_attempted,
                 line.free_throws_made, line.free_throws_attempted,
-                line.rebounds, line.assists, line.turnovers,
+                line.rebounds, line.assists, line.turnovers, line.minutes_seconds,
             ),
         )
 
@@ -432,7 +441,7 @@ def start_fixture(
         "seed": inputs.seed,
         "home": _team_snapshot(inputs.home),
         "away": _team_snapshot(inputs.away),
-        "engine_version": "match-prototype-0.1.0",
+        "engine_version": ENGINE_VERSION,
         "ruleset_version": inputs.ruleset_version,
     }
     with connect() as connection, connection.cursor() as cursor:

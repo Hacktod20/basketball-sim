@@ -37,6 +37,8 @@ def fictional_exhibition_inputs(seed: int = 20261207) -> MatchInputs:
                 defensive_rebounding=rng.randint(34, 84),
                 defense=rng.randint(36, 86),
                 usage=rng.randint(35, 80),
+                stamina=rng.randint(55, 95),
+                decision_making=rng.randint(35, 90),
             )
             for index, name in enumerate(_PLAYER_NAMES, start=1)
         )

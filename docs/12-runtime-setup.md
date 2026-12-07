@@ -161,8 +161,10 @@ versions, database authentication, disk space and service-user permissions.
 ## Current implementation boundary
 
 Possession transitions and state/event commits are resumable and idempotently
-leased. The current match rules still lack substitutions, fatigue/injury
-adjudication, complete NBA clocks/violations, spatial player movement, and
-competition postseason progression. The 30-team schedule is generated-format
-data, not the official NBA schedule. No service is considered deployed until
-the operator confirms service status and the restart/recovery smoke test.
+leased. The match prototype now tracks fatigue and minutes and performs
+fatigue-driven substitutions at possession boundaries; these mechanics are
+not yet calibrated. The rules still lack injury adjudication, complete NBA
+clocks/violations, spatial player movement, and competition postseason
+progression. The 30-team schedule is generated-format data, not the official
+NBA schedule. No service is considered deployed until the operator confirms
+service status and the restart/recovery smoke test.

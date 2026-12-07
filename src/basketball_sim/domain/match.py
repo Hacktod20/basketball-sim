@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 
-ENGINE_VERSION = "match-prototype-0.1.0"
+ENGINE_VERSION = "match-prototype-0.2.0"
 PROTOTYPE_RULESET = "nba-format-prototype-2026-27-v1"
 
 type DetailValue = str | int | float | bool | None
@@ -35,6 +36,7 @@ class EventType(StrEnum):
     FREE_THROW_MADE = "FREE_THROW_MADE"
     FREE_THROW_MISSED = "FREE_THROW_MISSED"
     REBOUND = "REBOUND"
+    SUBSTITUTION = "SUBSTITUTION"
     POSSESSION_ENDED = "POSSESSION_ENDED"
     OVERTIME_STARTED = "OVERTIME_STARTED"
     GAME_FINAL = "GAME_FINAL"
@@ -54,6 +56,8 @@ class PlayerProfile:
     defensive_rebounding: int
     defense: int
     usage: int = 50
+    stamina: int = 70
+    decision_making: int = 50
 
     def __post_init__(self) -> None:
         if not self.id.strip() or not self.name.strip():
@@ -69,6 +73,8 @@ class PlayerProfile:
             "defensive_rebounding",
             "defense",
             "usage",
+            "stamina",
+            "decision_making",
         ):
             value = getattr(self, field_name)
             if not 0 <= value <= 100:
@@ -161,6 +167,7 @@ class PlayerBoxScore:
     rebounds: int = 0
     assists: int = 0
     turnovers: int = 0
+    minutes_seconds: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,6 +210,7 @@ class _MutableBoxScore:
     rebounds: int = 0
     assists: int = 0
     turnovers: int = 0
+    minutes_seconds: int = 0
 
 
 class _MatchRunner:
@@ -234,6 +242,11 @@ class _MatchRunner:
             for team in (inputs.home, inputs.away)
             for player in team.players
         }
+        self.active_lineups = {
+            team.id: list(team.starting_five_ids)
+            for team in (inputs.home, inputs.away)
+        }
+        self.player_fatigue = {player_id: 0.0 for player_id in self.player_stats}
 
     def emit(
         self,
@@ -357,7 +370,7 @@ class _MatchRunner:
 
     def snapshot(self) -> dict[str, object]:
         state: dict[str, object] = {
-            "snapshot_schema_version": 1,
+            "snapshot_schema_version": 2,
             "engine_version": ENGINE_VERSION,
             "ruleset_version": self.inputs.ruleset_version,
             "match_id": self.inputs.match_id,
@@ -372,6 +385,11 @@ class _MatchRunner:
             "event_sequence": self.event_sequence,
             "rng_state": _nested_lists(self.rng.getstate()),
             "prng_state_version": self.rng.getstate()[0],
+            "active_lineups": {
+                team_id: player_ids.copy()
+                for team_id, player_ids in self.active_lineups.items()
+            },
+            "player_fatigue": self.player_fatigue.copy(),
             "player_stats": {
                 player_id: asdict(stats) for player_id, stats in self.player_stats.items()
             },
@@ -389,7 +407,7 @@ class _MatchRunner:
         ).hexdigest()
         if expected_checksum != checksum:
             raise ValueError("snapshot checksum is invalid")
-        if snapshot.get("snapshot_schema_version") != 1:
+        if snapshot.get("snapshot_schema_version") != 2:
             raise ValueError("unsupported snapshot schema version")
         if snapshot.get("engine_version") != ENGINE_VERSION:
             raise ValueError("snapshot engine version does not match the runtime")
@@ -419,6 +437,40 @@ class _MatchRunner:
             player_id: _MutableBoxScore(**player_stats)
             for player_id, player_stats in stats.items()
         }
+        lineups = snapshot.get("active_lineups")
+        if not isinstance(lineups, dict) or set(lineups) != {
+            self.inputs.home.id,
+            self.inputs.away.id,
+        }:
+            raise ValueError("snapshot team lineups do not match the inputs")
+        for team in (self.inputs.home, self.inputs.away):
+            player_ids = lineups[team.id]
+            roster_ids = {player.id for player in team.players}
+            if (
+                not isinstance(player_ids, list)
+                or len(player_ids) != 5
+                or len(set(player_ids)) != 5
+                or not set(player_ids).issubset(roster_ids)
+            ):
+                raise ValueError(f"snapshot lineup is invalid for team {team.id}")
+        self.active_lineups = {
+            team_id: player_ids.copy()
+            for team_id, player_ids in lineups.items()
+        }
+        fatigue = snapshot.get("player_fatigue")
+        if not isinstance(fatigue, dict) or set(fatigue) != set(self.player_stats):
+            raise ValueError("snapshot player fatigue set does not match the inputs")
+        if any(
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+            or not 0 <= value <= 100
+            for value in fatigue.values()
+        ):
+            raise ValueError("snapshot player fatigue is out of range")
+        self.player_fatigue = {
+            player_id: float(value) for player_id, value in fatigue.items()
+        }
 
     def simulate(self) -> MatchResult:
         self.begin()
@@ -434,6 +486,8 @@ class _MatchRunner:
         defense = self.inputs.home if defense_id == self.inputs.home.id else self.inputs.away
         self.possession_index += 1
         possession_id = f"{self.inputs.match_id}-p{self.possession_index}"
+        self._manage_rotations(offense)
+        self._manage_rotations(defense)
         self.emit(
             EventType.POSSESSION_STARTED,
             team_id=offense_id,
@@ -444,8 +498,8 @@ class _MatchRunner:
         for _ in range(4):
             if self.clock <= 0:
                 break
-            offense_players = offense.active_players
-            defense_players = defense.active_players
+            offense_players = self._active_players(offense)
+            defense_players = self._active_players(defense)
             handler = self._choose_player(offense_players)
             primary_defender = self._choose_player(defense_players)
             action = self.rng.choice(
@@ -463,6 +517,7 @@ class _MatchRunner:
             elapsed = min(action_seconds, self.clock, shot_clock)
             self.clock -= elapsed
             shot_clock -= elapsed
+            self._apply_fatigue(elapsed, offense, defense)
             if shot_clock <= 0 and self.clock > 0:
                 self.player_stats[handler.id].turnovers += 1
                 self.emit(
@@ -483,7 +538,8 @@ class _MatchRunner:
             turnover_chance = _clamp(
                 0.105
                 + (50 - handler.ball_handling) * 0.0015
-                + (primary_defender.defense - 50) * 0.0007,
+                + (primary_defender.defense - 50) * 0.0007
+                + self.player_fatigue[handler.id] * 0.0005,
                 0.035,
                 0.22,
             )
@@ -547,7 +603,9 @@ class _MatchRunner:
             make_probability = _clamp(
                 base_probability
                 + (shooting_skill - 50) * 0.0035
-                - (primary_defender.defense - 50) * 0.0012,
+                - (primary_defender.defense - 50) * 0.0012
+                - self.player_fatigue[handler.id] * 0.0008
+                + self.player_fatigue[primary_defender.id] * 0.0003,
                 0.08,
                 0.88,
             )
@@ -703,8 +761,8 @@ class _MatchRunner:
         possession_id: str,
         shot_value: int,
     ) -> bool:
-        offensive_rebounder = self._choose_player(offense.active_players)
-        defensive_rebounder = self._choose_player(defense.active_players)
+        offensive_rebounder = self._choose_player(self._active_players(offense))
+        defensive_rebounder = self._choose_player(self._active_players(defense))
         offensive_rebound_chance = _clamp(
             0.24
             + (offensive_rebounder.offensive_rebounding - 50) * 0.001
@@ -727,7 +785,66 @@ class _MatchRunner:
         return is_offensive
 
     def _choose_player(self, players: tuple[PlayerProfile, ...]) -> PlayerProfile:
-        return self.rng.choices(players, weights=[player.usage for player in players], k=1)[0]
+        weights = [
+            max(1, player.usage * (1 - self.player_fatigue[player.id] * 0.006))
+            for player in players
+        ]
+        return self.rng.choices(players, weights=weights, k=1)[0]
+
+    def _active_players(self, team: TeamProfile) -> tuple[PlayerProfile, ...]:
+        players_by_id = {player.id: player for player in team.players}
+        return tuple(
+            players_by_id[player_id] for player_id in self.active_lineups[team.id]
+        )
+
+    def _manage_rotations(self, team: TeamProfile) -> None:
+        lineup = self.active_lineups[team.id]
+        bench = [player for player in team.players if player.id not in lineup]
+        if not bench:
+            return
+        outgoing_id = max(lineup, key=lambda player_id: self.player_fatigue[player_id])
+        if self.player_fatigue[outgoing_id] < 60:
+            return
+        incoming = max(
+            bench,
+            key=lambda player: (
+                player.stamina - self.player_fatigue[player.id]
+                + player.decision_making * 0.1
+            ),
+        )
+        outgoing = self.players_by_id[outgoing_id]
+        lineup[lineup.index(outgoing_id)] = incoming.id
+        self.emit(
+            EventType.SUBSTITUTION,
+            team_id=team.id,
+            player_id=incoming.id,
+            outgoing_player_id=outgoing.id,
+            reason="fatigue",
+            incoming_fatigue=self.player_fatigue[incoming.id],
+            outgoing_fatigue=self.player_fatigue[outgoing.id],
+        )
+
+    def _apply_fatigue(
+        self,
+        elapsed: int,
+        offense: TeamProfile,
+        defense: TeamProfile,
+    ) -> None:
+        game_length = self.inputs.regulation_period_seconds * 4
+        active_ids = set(self.active_lineups[offense.id] + self.active_lineups[defense.id])
+        for player_id, stats in self.player_stats.items():
+            if player_id in active_ids:
+                stats.minutes_seconds += elapsed
+                stamina = self.players_by_id[player_id].stamina
+                increase = elapsed * (1.5 - stamina / 100) * 100 / game_length
+                self.player_fatigue[player_id] = min(
+                    100, self.player_fatigue[player_id] + increase
+                )
+            else:
+                recovery = elapsed * 100 / game_length
+                self.player_fatigue[player_id] = max(
+                    0, self.player_fatigue[player_id] - recovery
+                )
 
     def _maybe_assist(
         self,
@@ -735,7 +852,9 @@ class _MatchRunner:
         *,
         shooter_id: str,
     ) -> PlayerProfile | None:
-        eligible = tuple(player for player in team.active_players if player.id != shooter_id)
+        eligible = tuple(
+            player for player in self._active_players(team) if player.id != shooter_id
+        )
         if not eligible or self.rng.random() >= 0.62:
             return None
         return self._choose_player(eligible)
@@ -758,6 +877,7 @@ class _MatchRunner:
                     rebounds=mutable.rebounds,
                     assists=mutable.assists,
                     turnovers=mutable.turnovers,
+                    minutes_seconds=mutable.minutes_seconds,
                 )
             )
         return tuple(lines)

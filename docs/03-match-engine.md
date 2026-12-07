@@ -5,10 +5,12 @@
 not a score selected at tip-off and revealed afterward.
 
 **Current implementation boundary:** The Python prototype implements a
-deterministic, action-level exhibition using fictional profiles and the
-starting five. It does not yet model substitutions, fatigue, complete NBA
-rules, live wall-clock pacing, persistence, or calibrated player/team
-statistics. Its plausible-looking score output is not evidence of NBA accuracy.
+deterministic, action-level exhibition using fictional profiles. It tracks
+fatigue and minutes, selects substitutions at possession boundaries, and lets
+fatigue influence player selection and shot/turnover probabilities. It does
+not yet model complete NBA rules, live wall-clock pacing, or calibrated
+player/team statistics. Its plausible-looking score output is not evidence
+of NBA accuracy.
 
 ## 1. Engine objective
 

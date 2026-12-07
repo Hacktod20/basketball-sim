@@ -18,8 +18,9 @@ player/team inputs, deterministic state transitions, and replayable events.
 - Completed-result standings aggregation, without inventing unverified
   tiebreak rankings.
 - A deterministic, action-event-producing match-engine prototype using
-  fictional exhibition rosters. It is not yet a complete or calibrated NBA
-  rules engine.
+  fictional exhibition rosters, with fatigue-influenced player selection,
+  fatigue-driven substitutions, and playing-time tracking. It is not yet a
+  complete or calibrated NBA rules engine.
 - A possession-stepped match session with a compact checkpoint including the
   game clock, player box score state, event sequence and random-generator state.
 - A PostgreSQL runtime package for world initialization, due-fixture scheduling,

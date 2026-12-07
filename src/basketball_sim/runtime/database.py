@@ -117,8 +117,11 @@ CREATE TABLE IF NOT EXISTS player_box_scores (
     rebounds integer NOT NULL DEFAULT 0,
     assists integer NOT NULL DEFAULT 0,
     turnovers integer NOT NULL DEFAULT 0,
+    minutes_seconds integer NOT NULL DEFAULT 0,
     PRIMARY KEY (match_id, player_id)
 );
+ALTER TABLE player_box_scores
+    ADD COLUMN IF NOT EXISTS minutes_seconds integer NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS standings (
     world_id text NOT NULL REFERENCES worlds(id),
@@ -171,7 +174,7 @@ def migrate() -> None:
             cursor.execute(
                 """
                 INSERT INTO schema_migrations(version)
-                VALUES (1)
+                VALUES (2)
                 ON CONFLICT (version) DO NOTHING
                 """
             )
