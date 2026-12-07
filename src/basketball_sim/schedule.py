@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from basketball_sim.league import Conference, Team
@@ -142,7 +142,9 @@ def validate_schedule(schedule: SeasonSchedule, teams: Iterable[Team]) -> None:
         if local_game_date != game_date:
             raise ScheduleValidationError(f"fixture {fixture.id} local date does not match tip-off")
         if fixture.venue_timezone != team_by_id[fixture.home_team_id].venue_timezone:
-            raise ScheduleValidationError(f"fixture {fixture.id} venue timezone does not match home team")
+            raise ScheduleValidationError(
+                f"fixture {fixture.id} venue timezone does not match home team"
+            )
 
         home, away = fixture.home_team_id, fixture.away_team_id
         games_played[home] += 1
@@ -154,7 +156,9 @@ def validate_schedule(schedule: SeasonSchedule, teams: Iterable[Team]) -> None:
         date_game_counts[game_date] += 1
         for team_id in (home, away):
             if team_id in date_teams[game_date]:
-                raise ScheduleValidationError(f"team {team_id} has overlapping games on {game_date}")
+                raise ScheduleValidationError(
+                    f"team {team_id} has overlapping games on {game_date}"
+                )
             date_teams[game_date].add(team_id)
             team_dates[team_id].append(game_date)
 
@@ -260,7 +264,11 @@ def _generate_opponent_pairs(teams: tuple[Team, ...], seed: str) -> list[tuple[s
         divisions = sorted({team.division for team in teams if team.conference == conference})
         ordered_members: dict[str, list[Team]] = {}
         for division in divisions:
-            members = [team for team in teams if team.conference == conference and team.division == division]
+            members = [
+                team
+                for team in teams
+                if team.conference == conference and team.division == division
+            ]
             ordered_members[division] = sorted(
                 members,
                 key=lambda team: _stable_key(seed, f"extra-game-order|{team.id}"),
@@ -337,7 +345,7 @@ def _balanced_orientation(
                 unused.remove(edge_index)
                 stack.append(neighbor)
             circuit.reverse()
-            for left, right in zip(circuit, circuit[1:]):
+            for left, right in zip(circuit, circuit[1:], strict=False):
                 orientation[tuple(sorted((left, right)))] = left
 
     if unused or len(orientation) != len(edges):
@@ -430,7 +438,13 @@ def _place_games(
     return sorted(fixtures, key=lambda fixture: (fixture.tipoff_utc, fixture.id))
 
 
-def _choose_tipoff_time(game_date: date, seed: str, home_id: str, away_id: str, meeting: int) -> time:
+def _choose_tipoff_time(
+    game_date: date,
+    seed: str,
+    home_id: str,
+    away_id: str,
+    meeting: int,
+) -> time:
     weekday_times = (time(19, 0), time(19, 30), time(20, 0))
     weekend_times = (time(13, 0), time(15, 30), time(18, 0), time(19, 30))
     choices = weekend_times if game_date.weekday() >= 5 else weekday_times

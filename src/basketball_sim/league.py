@@ -55,6 +55,12 @@ _TEAM_ROWS = (
 def nba_team_seed() -> tuple[Team, ...]:
     """Return fresh immutable team records for the NBA-format seed."""
     return tuple(
-        Team(id=team_id, display_name=name, conference=conference, division=division, venue_timezone=tz)
+        Team(
+            id=team_id,
+            display_name=name,
+            conference=conference,
+            division=division,
+            venue_timezone=tz,
+        )
         for division, team_id, name, conference, tz in _TEAM_ROWS
     )
