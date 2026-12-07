@@ -1,0 +1,123 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Basketball Sim starter host with controlled Session Manager access and a budget-conscious instance size
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    arch: One always-on EC2 starter host; Session Manager administration; Python and Docker bootstrap.
+    must:
+      - No inbound security-group rules; remote shell access only through Session Manager.
+      - The instance role is limited to AmazonSSMManagedInstanceCore.
+      - This 2-vCPU host is not a validated 100-game capacity baseline.
+    ref:
+      - at: docs/05-runtime-and-operations.md
+        has: Starter host configuration, cost estimate, and capacity limits
+        scope: deployment operations
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-0858a54f6b5cfe3ed
+    Description: Existing default VPC for the starter host
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-04008656d5ebdb31e
+    Description: Public subnet with an internet-gateway route for outbound SSM and package access
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-03131b864b200af53
+    Description: Amazon Linux 2023 x86_64 image verified in the target region
+Resources:
+  BasketballSimInstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${AWS::StackName}-ec2-ssm-role'
+      Description: Basketball Sim EC2 role limited to Systems Manager managed-node access
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - Key: Project
+          Value: BasketballSim
+        - Key: Environment
+          Value: starter
+  BasketballSimInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub '${AWS::StackName}-ec2-ssm-profile'
+      Roles:
+        - !Ref BasketballSimInstanceRole
+  BasketballSimSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub '${AWS::StackName}-ssm-only'
+      GroupDescription: No inbound access; outbound access for SSM and software updates
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-ssm-only'
+        - Key: Project
+          Value: BasketballSim
+        - Key: Environment
+          Value: starter
+  BasketballSimHost:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: t3a.medium
+      IamInstanceProfile: !Ref BasketballSimInstanceProfile
+      CreditSpecification:
+        CPUCredits: standard
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      Monitoring: false
+      InstanceInitiatedShutdownBehavior: stop
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds:
+        - !Ref BasketballSimSecurityGroup
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            DeleteOnTermination: true
+            Encrypted: true
+            VolumeSize: 50
+            VolumeType: gp3
+            Iops: 3000
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euxo pipefail
+          exec > /var/log/basketball-sim-bootstrap.log 2>&1
+          dnf update -y
+          dnf install -y git docker python3.12 python3.12-pip jq
+          systemctl enable --now docker
+          python3.12 --version
+          git --version
+          docker --version
+      Tags:
+        - Key: Name
+          Value: basketball-sim-live-starter
+        - Key: Project
+          Value: BasketballSim
+        - Key: Environment
+          Value: starter
+Outputs:
+  InstanceId:
+    Description: EC2 instance ID for Session Manager
+    Value: !Ref BasketballSimHost
+  InstanceType:
+    Description: Budget-conscious initial runtime size
+    Value: t3a.medium
+  SecurityGroupId:
+    Description: Security group with no inbound rules
+    Value: !Ref BasketballSimSecurityGroup

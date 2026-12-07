@@ -210,18 +210,19 @@ franchise/player mappings later without making them necessary for simulation.
 7. Benchmark 100 simultaneous game workloads across independent test worlds,
    with full persistence and delivery enabled, before sizing production.
 
-Initial AWS inspection found no EC2 instances tagged `Project=basketball-sim`
-in the 17 enabled account regions. In `us-east-1`, the account has a default
-VPC and six public-IPv4-enabled subnets. No EC2 key pairs exist there. The
-available AWS identity is the account root principal, so provisioning is
-blocked until the account is accessed through a least-privilege IAM role.
+The first always-on AWS starter host is provisioned in `us-east-1` as stack
+`basketball-sim-starter-live-v2`: `t3a.medium`, 50-GiB encrypted gp3, Amazon
+Linux 2023, and Session Manager access with no inbound security-group rules.
+The instance reached `running` and registered `Online` in Systems Manager.
+Bootstrap completed successfully; Python 3.12.16, Git 2.50.1, and Docker
+25.0.14 are installed, and Docker and the SSM agent are active. This is a
+development host, not a validated 100-game capacity baseline; see
+[`05-runtime-and-operations.md`](./05-runtime-and-operations.md) for sizing
+and budget caveats.
 
-The tentative `$30/month` ceiling does not cover the earlier 8-vCPU/32-GiB
-benchmark baseline. Current Pricing API list rates for a `t3a.small` in
-`us-east-1` are `$0.0188/hour`; a 20-GiB gp3 volume is `$0.08/GB-month`.
-Together with one public IPv4 address at its hourly rate, this is about
-`$18.97/month` for 730 hours, before data transfer, snapshots, taxes, and any
-T-family surplus CPU-credit charges. A `t3a.small` has 2 vCPU and 2 GiB RAM:
-it can host initial development services, but is not a credible 100-game
-capacity host. No infrastructure has been created. Confirm a dev-only instance
-size, its access path, and the budget trade-off after switching away from root.
+The host was provisioned using the currently authenticated root identity
+because that is the AWS access the owner approved. Root credentials were not
+placed on the instance. Use a least-privilege IAM role for future operations.
+No CloudTrail trail was configured in `us-east-1` at provisioning time, so
+durable trail-based auditing and Session Manager session logging still need to
+be enabled before production.

@@ -104,6 +104,33 @@ before deciding whether to resize. No GPU is required for abstract-zone,
 action-based server simulation. See [07 — Technology stack decision](./07-technology-stack.md)
 for the proposed stack and sizing assumptions.
 
+### Always-on starter under the current budget
+
+The first AWS host is a budget-constrained development/runtime starter, not the
+100-game benchmark machine:
+
+- `t3a.medium` (2 vCPU, 4 GiB RAM), Amazon Linux 2023 x86_64.
+- 50-GiB encrypted gp3 root volume.
+- Session Manager only, with no inbound security-group rules.
+- A dedicated EC2 role with `AmazonSSMManagedInstanceCore` only.
+- CPU credits set to `standard` to avoid surplus-credit charges; sustained CPU
+  demand can be throttled.
+- Git, Docker, Python 3.12, and basic command-line tools installed at boot.
+
+At current `us-east-1` list prices, the host, disk, and public IPv4 address are
+about **$35.10/month** if it runs for 730 hours. This excludes data transfer,
+taxes, snapshots, and other usage; AWS budget alerts are not hard spending
+caps. The host can run continuously within the requested approximate $50
+budget, but 2 vCPUs do not establish or promise 100-game capacity. The action
+engine, persistence path, and benchmark suite must exist before that capacity
+can be measured. See
+[`infra/cloudformation/basketball-sim-host.yaml`](../infra/cloudformation/basketball-sim-host.yaml).
+
+The account had no configured CloudTrail trail in `us-east-1` when this host
+was provisioned. AWS management-event history is available, but durable
+trail-based auditing and Session Manager session logging are not configured;
+enable and verify them before production use.
+
 Choose the hosting provider and instance family after the workload benchmark.
 For sustained CPU demand, compare fixed-performance compute options and verify
 that the OS, Python runtime, database drivers, native packages, and container
