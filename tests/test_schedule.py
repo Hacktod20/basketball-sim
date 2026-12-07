@@ -1,11 +1,13 @@
 from collections import Counter, defaultdict
 from datetime import date
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 from basketball_sim.league import nba_team_seed
 from basketball_sim.schedule import generate_regular_season
 
 
+@lru_cache(maxsize=None)
 def make_schedule(seed: str = "test-season"):
     return generate_regular_season(
         nba_team_seed(),

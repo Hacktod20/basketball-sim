@@ -366,7 +366,7 @@ def _place_games(
 
     games_on_date: Counter[date] = Counter()
     teams_on_date: dict[date, set[str]] = defaultdict(set)
-    team_dates: dict[str, list[date]] = defaultdict(list)
+    team_dates: dict[str, Counter[date]] = defaultdict(Counter)
     fixtures: list[Fixture] = []
     total_games = len(games)
 
@@ -379,15 +379,11 @@ def _place_games(
             if home_id in teams_on_date[game_date] or away_id in teams_on_date[game_date]:
                 continue
             if not _can_schedule_in_rolling_week(
-                game_date,
-                team_dates[home_id],
-                max_games_per_team_in_rolling_week,
+                game_date, team_dates[home_id], max_games_per_team_in_rolling_week
             ):
                 continue
             if not _can_schedule_in_rolling_week(
-                game_date,
-                team_dates[away_id],
-                max_games_per_team_in_rolling_week,
+                game_date, team_dates[away_id], max_games_per_team_in_rolling_week
             ):
                 continue
             key = (
@@ -428,8 +424,8 @@ def _place_games(
         )
         games_on_date[game_date] += 1
         teams_on_date[game_date].update((home_id, away_id))
-        team_dates[home_id].append(game_date)
-        team_dates[away_id].append(game_date)
+        team_dates[home_id][game_date] += 1
+        team_dates[away_id][game_date] += 1
 
     return sorted(fixtures, key=lambda fixture: (fixture.tipoff_utc, fixture.id))
 
@@ -442,12 +438,16 @@ def _choose_tipoff_time(game_date: date, seed: str, home_id: str, away_id: str, 
     return choices[position]
 
 
-def _can_schedule_in_rolling_week(game_date: date, previous: list[date], limit: int) -> bool:
-    scheduled_dates = [*previous, game_date]
-    return all(
-        sum(1 for candidate in scheduled_dates if 0 <= (candidate - anchor).days < 7) <= limit
-        for anchor in scheduled_dates
-    )
+def _can_schedule_in_rolling_week(game_date: date, previous: Counter[date], limit: int) -> bool:
+    for offset in range(-6, 1):
+        window_start = game_date + timedelta(days=offset)
+        games_in_window = sum(
+            previous.get(window_start + timedelta(days=day_offset), 0)
+            for day_offset in range(7)
+        )
+        if games_in_window + 1 > limit:
+            return False
+    return True
 
 
 def _rolling_seven_day_counts(games: list[date]) -> list[int]:
