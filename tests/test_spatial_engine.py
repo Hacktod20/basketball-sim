@@ -99,6 +99,18 @@ def test_legacy_spatial_snapshots_migrate_without_losing_tuning():
     assert resumed.snapshot()["engine_version"] == ENGINE_VERSION
     assert resumed.advance().event_sequence > 0
 
+    previous = json.loads(json.dumps(session.snapshot()))
+    previous["engine_version"] = "match-spatial-0.2.0"
+    previous.pop("checksum")
+    previous["checksum"] = hashlib.sha256(
+        json.dumps(previous, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    resumed = SpatialMatchSession(inputs, previous)
+
+    assert resumed.tuning == expected_tuning
+    assert resumed.snapshot()["engine_version"] == ENGINE_VERSION
+    assert resumed.advance().event_sequence > 0
+
     legacy = json.loads(json.dumps(session.snapshot()))
     legacy["engine_version"] = "match-spatial-0.1.0"
     legacy["snapshot_schema_version"] = 3
@@ -139,3 +151,19 @@ def test_spatial_game_reconciles_points_and_preserves_spatial_event_context():
     assert event_points == player_points
     assert result.home_points == event_points[inputs.home.id]
     assert result.away_points == event_points[inputs.away.id]
+
+
+def test_spatial_drives_generate_contextual_turnovers_and_non_shooting_fouls():
+    result = simulate_spatial_game(fictional_exhibition_inputs(7919))
+
+    assert any(
+        event.event_type == EventType.TURNOVER
+        and dict(event.details).get("turnover_type") == "lost_ball"
+        and dict(event.details).get("forced_by") is not None
+        for event in result.events
+    )
+    assert any(
+        event.event_type == EventType.FOUL_CALLED
+        and dict(event.details).get("foul_type") == "non_shooting"
+        for event in result.events
+    )

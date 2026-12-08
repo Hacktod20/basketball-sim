@@ -554,8 +554,8 @@ def run_calibration(
     training_seeds = list(range(2026120800, 2026120800 + training_games_per_candidate))
     candidates = [
         SpatialTuning(offset, tendency)
-        for offset in (-0.05, 0.0, 0.05)
-        for tendency in (0.75, 1.0, 1.25)
+        for offset in (-0.05, 0.05, 0.15)
+        for tendency in (0.5, 0.75, 1.0)
     ]
     fit_results: list[dict[str, Any]] = []
     for tuning in candidates:
