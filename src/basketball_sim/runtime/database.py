@@ -379,6 +379,10 @@ def connect() -> Iterator[psycopg.Connection]:
 def migrate() -> None:
     with connect() as connection:
         with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                ("basketball-sim:schema-migration",),
+            )
             for statement in SCHEMA_SQL.split(";"):
                 if statement.strip():
                     cursor.execute(statement)
