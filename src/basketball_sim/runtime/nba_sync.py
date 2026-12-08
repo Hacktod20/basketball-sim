@@ -451,7 +451,7 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                     for row in rosters
                 ],
             )
-            counts["current_roster_memberships"] = len(rosters)
+            counts["daily_roster_snapshot_records"] = len(rosters)
             counts["team_count"] = len(team_seasons)
             cursor.execute(
                 """
@@ -1205,6 +1205,49 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
             )
             if not box_error:
                 counts["coverage"]["boxscorelab_season"] = SEASON
+
+            cursor.execute(
+                """
+                SELECT
+                    (SELECT count(*) FROM nba_players),
+                    (SELECT count(*) FROM nba_player_seasons),
+                    (SELECT count(*) FROM nba_team_memberships),
+                    (SELECT count(*) FROM nba_rosters_daily),
+                    (SELECT count(*) FROM nba_rosters_daily
+                     WHERE season=2027 AND as_of_date=(
+                         SELECT max(as_of_date) FROM nba_rosters_daily WHERE season=2027
+                     )),
+                    (SELECT count(*) FROM nba_games),
+                    (SELECT count(*) FROM nba_player_game_logs),
+                    (SELECT count(*) FROM nba_game_events),
+                    (SELECT count(*) FROM nba_game_rotations),
+                    (SELECT count(*) FROM nba_player_availability),
+                    (SELECT count(*) FROM nba_combine_measurements),
+                    (SELECT count(*) FROM nba_player_profiles),
+                    (SELECT count(*) FROM nba_asset_manifest),
+                    (SELECT count(*) FROM nba_team_seasons WHERE season=2027 AND is_nba)
+                """
+            )
+            actual_counts = cursor.fetchone()
+            if actual_counts is None:
+                raise RuntimeError("Could not verify imported NBA database counts")
+            count_names = (
+                "unique_player_identities",
+                "player_season_records",
+                "team_membership_records",
+                "daily_roster_snapshot_records",
+                "current_roster_memberships",
+                "imported_games",
+                "imported_player_game_logs",
+                "imported_game_events",
+                "imported_rotations",
+                "availability_records",
+                "physical_measurement_records",
+                "derived_player_profiles",
+                "logo_count",
+                "team_count",
+            )
+            counts.update(dict(zip(count_names, actual_counts, strict=True)))
 
             cursor.execute(
                 """
