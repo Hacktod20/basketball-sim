@@ -589,7 +589,10 @@ class _SpatialMatchRunner(_MatchRunner):
                 speed_factor = max(0.55, 1.0 - self.player_fatigue[player.id] / 180)
                 physical_speed = 8.5 + (player.speed / 100) * 3.5
                 acceleration_factor = 0.9 + (player.acceleration / 100) * 0.2
-                speed = physical_speed * speed_factor * acceleration_factor
+                speed = min(
+                    MAX_PLAYER_SPEED_FEET_PER_SECOND,
+                    physical_speed * speed_factor * acceleration_factor,
+                )
                 if player.id == blocked_defender:
                     speed *= 0.35
                 _move_body(body, target, speed)

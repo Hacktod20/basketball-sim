@@ -32,6 +32,31 @@ def test_spatial_session_moves_players_and_checkpoint_resumes_exactly():
     assert resumed.snapshot()["engine_version"] == ENGINE_VERSION
 
 
+def test_max_speed_profiles_produce_resumable_court_snapshots():
+    inputs = fictional_exhibition_inputs(7919)
+    home_players = tuple(
+        replace(player, speed=100, acceleration=100)
+        for player in inputs.home.players
+    )
+    away_players = tuple(
+        replace(player, speed=100, acceleration=100)
+        for player in inputs.away.players
+    )
+    inputs = replace(
+        inputs,
+        home=replace(inputs.home, players=home_players),
+        away=replace(inputs.away, players=away_players),
+    )
+    session = SpatialMatchSession(inputs)
+    session.advance()
+
+    resumed = SpatialMatchSession(
+        inputs,
+        json.loads(json.dumps(session.snapshot())),
+    )
+    assert resumed.advance().event_sequence > 0
+
+
 def test_spatial_game_reconciles_points_and_preserves_spatial_event_context():
     inputs = replace(
         fictional_exhibition_inputs(42),
