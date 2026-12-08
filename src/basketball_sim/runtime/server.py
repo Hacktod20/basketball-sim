@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import time
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -48,8 +50,24 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(parsed.path)
         query = parse_qs(parsed.query)
 
+        if path == "/":
+            public_root = Path(__file__).resolve().parents[3] / "frontend" / "public" / "index.html"
+            body = public_root.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/health":
             json_response(self, 200, {"status": "alive"})
+            return
+        if path.startswith("/assets/nba/"):
+            self._asset(path)
+            return
+        if path.startswith("/assets/"):
+            self._asset(path)
             return
         if path == "/ready":
             try:
@@ -131,6 +149,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/teams":
             self._teams()
+            return
+        if path == "/api/players":
+            self._players(query)
             return
         if path.startswith("/api/teams/"):
             self._team(path.removeprefix("/api/teams/"))
@@ -261,7 +282,8 @@ class Handler(BaseHTTPRequestHandler):
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id,display_name,conference,division,venue_timezone
+                SELECT id,nba_team_id,abbreviation,display_name,conference,
+                       division,venue_timezone,logo_path
                 FROM teams WHERE world_id=%s ORDER BY id
                 """,
                 (WORLD_ID,),
@@ -270,14 +292,18 @@ class Handler(BaseHTTPRequestHandler):
         json_response(
             self,
             200,
-            rows_as_dicts(rows, ("id", "display_name", "conference", "division", "venue_timezone")),
+            rows_as_dicts(rows, (
+                "id", "nba_team_id", "abbreviation", "display_name",
+                "conference", "division", "venue_timezone", "logo_path",
+            )),
         )
 
     def _team(self, team_id: str) -> None:
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id,display_name,conference,division,venue_timezone
+                SELECT id,nba_team_id,abbreviation,display_name,conference,
+                       division,venue_timezone,logo_path
                 FROM teams WHERE id=%s AND world_id=%s
                 """,
                 (team_id, WORLD_ID),
@@ -298,7 +324,8 @@ class Handler(BaseHTTPRequestHandler):
             players = cursor.fetchall()
         json_response(self, 200, {
             "team": dict(zip(
-                ("id", "display_name", "conference", "division", "venue_timezone"),
+                ("id", "nba_team_id", "abbreviation", "display_name",
+                 "conference", "division", "venue_timezone", "logo_path"),
                 team,
                 strict=True,
             )),
@@ -308,22 +335,92 @@ class Handler(BaseHTTPRequestHandler):
             ),
         })
 
+    def _players(self, query: dict[str, list[str]]) -> None:
+        limit = self._integer_query(query, "limit", 500, 1, 2000)
+        if limit is None:
+            return
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT p.player_id,p.display_name,p.first_season,p.last_season,
+                       p.position,p.height_inches,p.weight_pounds,
+                       r.profile,r.confidence,r.sample_size
+                FROM nba_players p
+                LEFT JOIN nba_player_profiles r ON r.player_id=p.player_id
+                ORDER BY p.display_name LIMIT %s
+                """,
+                (limit,),
+            )
+            rows = cursor.fetchall()
+        json_response(
+            self,
+            200,
+            rows_as_dicts(rows, (
+                "id", "display_name", "first_season", "last_season",
+                "position", "height_inches", "weight_pounds",
+                "derived_profile", "confidence", "sample_size",
+            )),
+        )
+
+    def _asset(self, path: str) -> None:
+        public_root = (Path(__file__).resolve().parents[3] / "frontend" / "public").resolve()
+        if path.startswith("/assets/nba/"):
+            root = (public_root / "nba").resolve()
+            relative = path.removeprefix("/assets/nba/")
+        else:
+            root = public_root.resolve()
+            relative = path.removeprefix("/assets/")
+        file_path = (root / relative).resolve()
+        if root not in file_path.parents:
+            json_response(self, 404, {"error": "asset not found"})
+            return
+        if not file_path.is_file():
+            json_response(self, 404, {"error": "asset not found"})
+            return
+        content_type = mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+        body = file_path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _player(self, player_id: str) -> None:
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT p.id,p.display_name,p.profile,r.team_id
-                FROM players p
-                JOIN rosters r ON r.player_id=p.id
-                WHERE p.id=%s AND r.world_id=%s
-                ORDER BY r.season_id DESC LIMIT 1
+                SELECT p.player_id,p.display_name,p.position,
+                       p.height_inches,p.weight_pounds,r.profile,
+                       r.confidence,r.sample_size,
+                       membership.team_id,membership.two_way
+                FROM nba_players p
+                LEFT JOIN nba_player_profiles r ON r.player_id=p.player_id
+                LEFT JOIN LATERAL (
+                    SELECT rd.team_id,rd.two_way
+                    FROM nba_rosters_daily rd
+                    WHERE rd.player_id=p.player_id AND rd.season=2027
+                    ORDER BY rd.as_of_date DESC LIMIT 1
+                ) membership ON TRUE
+                WHERE p.player_id=%s
                 """,
-                (player_id, WORLD_ID),
+                (player_id,),
             )
             row = cursor.fetchone()
             if row is None:
                 json_response(self, 404, {"error": "player not found"})
                 return
+            cursor.execute(
+                """
+                SELECT season,season_type,team_id,age,gp,min,stats,source
+                FROM nba_player_seasons
+                WHERE player_id=%s
+                ORDER BY season DESC,season_type
+                LIMIT 30
+                """,
+                (player_id,),
+            )
+            history = cursor.fetchall()
             cursor.execute(
                 """
                 SELECT match_id,points,field_goals_made,field_goals_attempted,
@@ -339,8 +436,19 @@ class Handler(BaseHTTPRequestHandler):
         json_response(self, 200, {
             "id": row[0],
             "display_name": row[1],
-            "attributes": row[2],
-            "team_id": row[3],
+            "position": row[2],
+            "height_inches": row[3],
+            "weight_pounds": row[4],
+            "attributes": row[5],
+            "profile_confidence": row[6],
+            "profile_sample_size": row[7],
+            "team_id": row[8],
+            "two_way": row[9],
+            "season_history": rows_as_dicts(
+                history,
+                ("season", "season_type", "team_id", "age", "games_played",
+                 "minutes", "statistics", "source"),
+            ),
             "recent_games": rows_as_dicts(
                 stats,
                 ("match_id", "points", "field_goals_made", "field_goals_attempted",

@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS rosters (
     PRIMARY KEY (world_id, season_id, team_id, player_id),
     UNIQUE (world_id, season_id, team_id, roster_order)
 );
+ALTER TABLE rosters
+    ADD COLUMN IF NOT EXISTS two_way boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS availability_status text NOT NULL DEFAULT 'Available';
 
 CREATE TABLE IF NOT EXISTS fixtures (
     id text PRIMARY KEY,
@@ -149,6 +152,212 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     version integer PRIMARY KEY,
     applied_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE teams
+    ADD COLUMN IF NOT EXISTS nba_team_id text,
+    ADD COLUMN IF NOT EXISTS abbreviation text,
+    ADD COLUMN IF NOT EXISTS logo_path text;
+
+CREATE TABLE IF NOT EXISTS nba_players (
+    player_id text PRIMARY KEY,
+    display_name text NOT NULL,
+    first_season integer,
+    last_season integer,
+    birth_date date,
+    country text,
+    college text,
+    height_inches integer,
+    weight_pounds integer,
+    position text,
+    jersey_number text,
+    two_way boolean,
+    source jsonb NOT NULL DEFAULT '{}'::jsonb,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS nba_team_memberships (
+    player_id text NOT NULL REFERENCES nba_players(player_id),
+    team_id text NOT NULL,
+    season integer NOT NULL,
+    season_type text NOT NULL DEFAULT 'regular_season',
+    PRIMARY KEY (player_id, team_id, season, season_type)
+);
+
+CREATE TABLE IF NOT EXISTS nba_team_seasons (
+    season integer NOT NULL,
+    team_id text NOT NULL,
+    nba_abbreviation text,
+    full_name text,
+    is_nba boolean NOT NULL,
+    conference text,
+    division text,
+    cup_group text,
+    PRIMARY KEY (season, team_id)
+);
+
+CREATE TABLE IF NOT EXISTS nba_player_seasons (
+    player_id text NOT NULL REFERENCES nba_players(player_id),
+    season integer NOT NULL,
+    season_type text NOT NULL,
+    team_id text,
+    age double precision,
+    gp integer,
+    min double precision,
+    stats jsonb NOT NULL,
+    source text NOT NULL,
+    source_updated_at timestamptz,
+    PRIMARY KEY (player_id, season, season_type)
+);
+
+CREATE TABLE IF NOT EXISTS nba_rosters_daily (
+    season integer NOT NULL,
+    as_of_date date NOT NULL,
+    team_id text NOT NULL,
+    player_id text NOT NULL REFERENCES nba_players(player_id),
+    jersey_number text,
+    position text,
+    two_way boolean NOT NULL DEFAULT false,
+    how_acquired text,
+    PRIMARY KEY (season, as_of_date, team_id, player_id)
+);
+
+CREATE TABLE IF NOT EXISTS nba_player_game_logs (
+    season integer NOT NULL,
+    game_id text NOT NULL,
+    player_id text NOT NULL REFERENCES nba_players(player_id),
+    team_id text,
+    opponent_team_id text,
+    game_date date,
+    stats jsonb NOT NULL,
+    source text NOT NULL,
+    PRIMARY KEY (season, game_id, player_id)
+);
+
+CREATE TABLE IF NOT EXISTS nba_games (
+    season integer NOT NULL,
+    game_id text PRIMARY KEY,
+    game_date date,
+    status text,
+    label text,
+    sub_label text,
+    home_team_id text,
+    away_team_id text,
+    source jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS nba_game_events (
+    season integer NOT NULL,
+    game_id text NOT NULL,
+    action_id integer NOT NULL,
+    action_number integer,
+    period integer,
+    time double precision,
+    team_id text,
+    player_id text,
+    action_type text,
+    sub_type text,
+    description text,
+    shot_result text,
+    is_field_goal boolean,
+    shot_value integer,
+    shot_distance integer,
+    x integer,
+    y integer,
+    points integer,
+    home_score integer,
+    away_score integer,
+    source text NOT NULL,
+    PRIMARY KEY (season, game_id, action_id)
+);
+
+CREATE TABLE IF NOT EXISTS nba_game_rotations (
+    season integer NOT NULL,
+    game_id text NOT NULL,
+    team_id text,
+    player_id text NOT NULL,
+    period integer,
+    in_time double precision,
+    out_time double precision,
+    points integer,
+    plus_minus integer,
+    source text NOT NULL,
+    PRIMARY KEY (season, game_id, player_id, period, in_time)
+);
+
+CREATE TABLE IF NOT EXISTS nba_player_availability (
+    season integer NOT NULL,
+    game_id text,
+    team_id text,
+    player_id text NOT NULL REFERENCES nba_players(player_id),
+    report_time timestamptz,
+    status text,
+    reason text,
+    detail text,
+    played boolean,
+    source text NOT NULL
+);
+ALTER TABLE nba_player_availability
+    DROP CONSTRAINT IF EXISTS nba_player_availability_pkey;
+CREATE UNIQUE INDEX IF NOT EXISTS nba_player_availability_identity_idx
+    ON nba_player_availability(
+        season, coalesce(game_id,''), player_id,
+        coalesce(report_time,'epoch'::timestamptz), source
+    );
+
+CREATE TABLE IF NOT EXISTS nba_combine_measurements (
+    player_id text NOT NULL,
+    display_name text NOT NULL,
+    combine_year integer,
+    position text,
+    height_wo_shoes double precision,
+    height_w_shoes double precision,
+    wingspan double precision,
+    standing_reach double precision,
+    weight_pounds double precision,
+    source_name text NOT NULL,
+    source_url text NOT NULL,
+    source_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_id, combine_year)
+);
+ALTER TABLE nba_combine_measurements
+    DROP CONSTRAINT IF EXISTS nba_combine_measurements_pkey;
+CREATE UNIQUE INDEX IF NOT EXISTS nba_combine_measurements_player_year_idx
+    ON nba_combine_measurements(player_id, combine_year);
+
+CREATE TABLE IF NOT EXISTS nba_player_profiles (
+    player_id text PRIMARY KEY REFERENCES nba_players(player_id),
+    profile jsonb NOT NULL,
+    source jsonb NOT NULL,
+    model_version text NOT NULL,
+    confidence double precision NOT NULL,
+    sample_size integer NOT NULL,
+    calculated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS nba_sync_runs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    source text NOT NULL,
+    status text NOT NULL CHECK (status IN ('running','completed','failed')),
+    checkpoint jsonb NOT NULL DEFAULT '{}'::jsonb,
+    counts jsonb NOT NULL DEFAULT '{}'::jsonb,
+    error text,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS nba_asset_manifest (
+    team_id text PRIMARY KEY,
+    abbreviation text NOT NULL UNIQUE,
+    display_name text NOT NULL,
+    asset_path text NOT NULL,
+    source_url text,
+    source_repository text,
+    source_filename text,
+    sha256 text,
+    rights_status text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
 """
 
 
@@ -176,7 +385,7 @@ def migrate() -> None:
             cursor.execute(
                 """
                 INSERT INTO schema_migrations(version)
-                VALUES (3)
+                VALUES (3),(4)
                 ON CONFLICT (version) DO NOTHING
                 """
             )

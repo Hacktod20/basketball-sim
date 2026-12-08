@@ -587,7 +587,9 @@ class _SpatialMatchRunner(_MatchRunner):
                 body = self.bodies[player.id]
                 target = targets.get(player.id, (body.x, body.y))
                 speed_factor = max(0.55, 1.0 - self.player_fatigue[player.id] / 180)
-                speed = MAX_PLAYER_SPEED_FEET_PER_SECOND * speed_factor
+                physical_speed = 8.5 + (player.speed / 100) * 3.5
+                acceleration_factor = 0.9 + (player.acceleration / 100) * 0.2
+                speed = physical_speed * speed_factor * acceleration_factor
                 if player.id == blocked_defender:
                     speed *= 0.35
                 _move_body(body, target, speed)
@@ -799,7 +801,10 @@ class _SpatialMatchRunner(_MatchRunner):
                 baseline
                 + (skill - 50) * 0.0035
                 - contest
-                - (defender.defense - 50) * 0.0007
+                - (defender.perimeter_defense if zone == "three_point"
+                   else defender.interior_defense if zone == "at_rim"
+                   else defender.defense - 50) * 0.0007
+                - (shooter.offensive_awareness - 50) * 0.0003
                 - self.player_fatigue[shooter.id] * 0.0007,
             ),
         )

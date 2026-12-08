@@ -68,6 +68,21 @@ class PlayerProfile:
     usage: int = 50
     stamina: int = 70
     decision_making: int = 50
+    offensive_awareness: int = 50
+    defensive_awareness: int = 50
+    perimeter_defense: int = 50
+    interior_defense: int = 50
+    steal: int = 50
+    shot_block: int = 50
+    strength: int = 50
+    speed: int = 50
+    acceleration: int = 50
+    height_inches: int | None = None
+    weight_pounds: int | None = None
+    wingspan_inches: float | None = None
+    position: str | None = None
+    available: bool = True
+    two_way: bool = False
 
     def __post_init__(self) -> None:
         if not self.id.strip() or not self.name.strip():
@@ -85,6 +100,15 @@ class PlayerProfile:
             "usage",
             "stamina",
             "decision_making",
+            "offensive_awareness",
+            "defensive_awareness",
+            "perimeter_defense",
+            "interior_defense",
+            "steal",
+            "shot_block",
+            "strength",
+            "speed",
+            "acceleration",
         ):
             value = getattr(self, field_name)
             if not 0 <= value <= 100:
@@ -858,7 +882,9 @@ class _MatchRunner:
         bench = [
             player
             for player in team.players
-            if player.id not in lineup and player.id not in self.disqualified_players
+            if player.id not in lineup
+            and player.id not in self.disqualified_players
+            and player.available
         ]
         if not bench:
             return
@@ -886,6 +912,7 @@ class _MatchRunner:
             for candidate in team.players
             if candidate.id not in lineup
             and candidate.id not in self.disqualified_players
+            and candidate.available
         ]
         if not bench:
             self.emit(

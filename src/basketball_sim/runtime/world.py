@@ -34,6 +34,7 @@ from basketball_sim.domain.spatial import (
 )
 from basketball_sim.league import nba_team_seed
 from basketball_sim.runtime.database import connect, database_url, migrate
+from basketball_sim.runtime.nba_sync import TEAM_IDS
 from basketball_sim.schedule import generate_regular_season
 
 WORLD_ID = os.environ.get("BASKETBALL_SIM_WORLD_ID", "fictional-nba-world-1")
@@ -76,7 +77,54 @@ def heartbeat(role: str, status: str, detail: str | None = None) -> None:
 
 
 def _profile_for_team(team_id: str) -> TeamProfile:
-    """Create one deterministic fictional roster per stable team identity."""
+    """Load the latest real roster, falling back to the explicit fictional seed."""
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT t.display_name,p.id,p.display_name,p.profile,r.starter
+                FROM rosters r
+                JOIN teams t ON t.id=r.team_id AND t.world_id=r.world_id
+                JOIN players p ON p.id=r.player_id
+                WHERE r.world_id=%s AND r.team_id=%s
+                  AND r.season_id=%s
+                ORDER BY r.roster_order
+                """,
+                (WORLD_ID, team_id, SEASON_ID),
+            )
+            roster_rows = cursor.fetchall()
+    if len(roster_rows) >= 5:
+        display_name = str(roster_rows[0][0])
+        real_players: list[PlayerProfile] = []
+        starter_ids: list[str] = []
+        for _team_name, player_id, player_name, raw_profile, starter in roster_rows:
+            profile = raw_profile if isinstance(raw_profile, dict) else json.loads(raw_profile)
+            profile.setdefault("id", str(player_id))
+            profile.setdefault("name", str(player_name))
+            real_players.append(PlayerProfile(**profile))
+            if starter:
+                starter_ids.append(str(player_id))
+        if len(starter_ids) != 5:
+            starter_ids = [
+                player.id
+                for player in sorted(
+                    real_players,
+                    key=lambda player: player.usage,
+                    reverse=True,
+                )[:5]
+            ]
+        three_point_tendency = round(
+            sum(player.three_point_shooting for player in real_players)
+            / len(real_players)
+        )
+        return TeamProfile(
+            id=team_id,
+            display_name=display_name,
+            players=tuple(real_players),
+            starting_five_ids=tuple(starter_ids),
+            three_point_tendency=max(0, min(100, three_point_tendency)),
+        )
+
     seed = int.from_bytes(hashlib.sha256(team_id.encode()).digest()[:8], "big")
     generated = fictional_exhibition_inputs(seed).home
     players = tuple(
@@ -134,9 +182,19 @@ def initialize_world() -> None:
         for team in nba_team_seed():
             cursor.execute(
                 """
-                INSERT INTO teams(id,world_id,display_name,conference,division,venue_timezone)
-                VALUES (%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (id) DO NOTHING
+                INSERT INTO teams(
+                    id,world_id,display_name,conference,division,venue_timezone,
+                    nba_team_id,abbreviation,logo_path
+                )
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (id) DO UPDATE SET
+                    display_name=EXCLUDED.display_name,
+                    conference=EXCLUDED.conference,
+                    division=EXCLUDED.division,
+                    venue_timezone=EXCLUDED.venue_timezone,
+                    nba_team_id=EXCLUDED.nba_team_id,
+                    abbreviation=EXCLUDED.abbreviation,
+                    logo_path=EXCLUDED.logo_path
                 """,
                 (
                     team.id,
@@ -145,6 +203,9 @@ def initialize_world() -> None:
                     team.conference.value,
                     team.division,
                     team.venue_timezone,
+                    TEAM_IDS.get(team.id.upper()),
+                    team.id.upper(),
+                    f"/assets/nba/teams/{team.id}/primary.png",
                 ),
             )
             profile = _profile_for_team(team.id)

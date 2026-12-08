@@ -1,0 +1,551 @@
+{
+  "generated_at": "2026-12-08",
+  "competition": "NBA",
+  "source_repositories": [
+    "https://github.com/frertommy/team-logos",
+    "https://github.com/sportsdataverse/sdv-assets"
+  ],
+  "teams": [
+    {
+      "team_id": "1610612737",
+      "abbreviation": "atl",
+      "display_name": "Atlanta Hawks",
+      "asset_path": "frontend/public/nba/teams/atl/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/atl.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Atlanta Hawks/atlanta-hawks_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Atlanta Hawks/atlanta-hawks_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Atlanta Hawks/atlanta-hawks_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Atlanta Hawks/atlanta-hawks_small_circle_badge.png"
+      },
+      "sha256": "e61ef9f700e9b909ae8f7aab276bc3039b621a1e1af00fdd3cc39faa5974a8b8",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612738",
+      "abbreviation": "bos",
+      "display_name": "Boston Celtics",
+      "asset_path": "frontend/public/nba/teams/bos/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/bos.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Boston Celtics/boston-celtics_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Boston Celtics/boston-celtics_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Boston Celtics/boston-celtics_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Boston Celtics/boston-celtics_small_circle_badge.png"
+      },
+      "sha256": "36c08470356558940194167ef0f40b67768b30f97cbf905e66eaca9aac6ffac7",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612751",
+      "abbreviation": "bkn",
+      "display_name": "Brooklyn Nets",
+      "asset_path": "frontend/public/nba/teams/bkn/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/bkn.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Brooklyn Nets/brooklyn-nets_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Brooklyn Nets/brooklyn-nets_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Brooklyn Nets/brooklyn-nets_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Brooklyn Nets/brooklyn-nets_small_circle_badge.png"
+      },
+      "sha256": "f6a79d05171c591f58f896b4a19b86a4c645cc1f8093a14756d0afd94a184ae2",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612766",
+      "abbreviation": "cha",
+      "display_name": "Charlotte Hornets",
+      "asset_path": "frontend/public/nba/teams/cha/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/cha.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Charlotte Hornets/charlotte-hornets_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Charlotte Hornets/charlotte-hornets_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Charlotte Hornets/charlotte-hornets_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Charlotte Hornets/charlotte-hornets_small_circle_badge.png"
+      },
+      "sha256": "98214a65a7d9912fe700f17e4c931f8725b4f5d918d09f96473307c12e03b1fe",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612741",
+      "abbreviation": "chi",
+      "display_name": "Chicago Bulls",
+      "asset_path": "frontend/public/nba/teams/chi/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/chi.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Chicago Bulls/chicago-bulls_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Chicago Bulls/chicago-bulls_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Chicago Bulls/chicago-bulls_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Chicago Bulls/chicago-bulls_small_circle_badge.png"
+      },
+      "sha256": "66dcbdae3ffd3a9fd262a0091ef8433c6f1be4ea7d0411f9c1a7cc43d21695ee",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612739",
+      "abbreviation": "cle",
+      "display_name": "Cleveland Cavaliers",
+      "asset_path": "frontend/public/nba/teams/cle/primary.svg",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/cle.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": "NBA/Eastern Conference/Cleveland Cavaliers/cleveland-cavaliers.svg",
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Cleveland Cavaliers/cleveland-cavaliers_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Cleveland Cavaliers/cleveland-cavaliers_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Cleveland Cavaliers/cleveland-cavaliers_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Cleveland Cavaliers/cleveland-cavaliers_small_circle_badge.png"
+      },
+      "sha256": "51f04557a0cd744fd431dc1ed1231af8318cdbd12a9d077d09029e2f54a3aa09",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612742",
+      "abbreviation": "dal",
+      "display_name": "Dallas Mavericks",
+      "asset_path": "frontend/public/nba/teams/dal/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/dal.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Dallas Mavericks/dallas-mavericks_big_square.png",
+        "circle.png": "NBA/Western Conference/Dallas Mavericks/dallas-mavericks_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Dallas Mavericks/dallas-mavericks_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Dallas Mavericks/dallas-mavericks_small_circle_badge.png"
+      },
+      "sha256": "139c64b5bfb399c04dca3aee6928bd4f6bab9dc7acaa1c4967b70265cafe91f5",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612743",
+      "abbreviation": "den",
+      "display_name": "Denver Nuggets",
+      "asset_path": "frontend/public/nba/teams/den/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/den.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Denver Nuggets/denver-nuggets_big_square.png",
+        "circle.png": "NBA/Western Conference/Denver Nuggets/denver-nuggets_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Denver Nuggets/denver-nuggets_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Denver Nuggets/denver-nuggets_small_circle_badge.png"
+      },
+      "sha256": "fa4f49297ec764b4da2a330ddcfd725f71e0c696eae1f9214da687eb94eda621",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612765",
+      "abbreviation": "det",
+      "display_name": "Detroit Pistons",
+      "asset_path": "frontend/public/nba/teams/det/primary.svg",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/det.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": "NBA/Eastern Conference/Detroit Pistons/detroit-pistons.svg",
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Detroit Pistons/detroit-pistons_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Detroit Pistons/detroit-pistons_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Detroit Pistons/detroit-pistons_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Detroit Pistons/detroit-pistons_small_circle_badge.png"
+      },
+      "sha256": "aee9bb15a2c1a3988226080f46ae213090ef63938d49c0ddf64a5dd653e05176",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612744",
+      "abbreviation": "gsw",
+      "display_name": "Golden State Warriors",
+      "asset_path": "frontend/public/nba/teams/gsw/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/gs.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Golden State Warriors/golden-state-warriors_big_square.png",
+        "circle.png": "NBA/Western Conference/Golden State Warriors/golden-state-warriors_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Golden State Warriors/golden-state-warriors_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Golden State Warriors/golden-state-warriors_small_circle_badge.png"
+      },
+      "sha256": "f2f65ddd70bebf9d37e06c63758fbbb1c669d280cb6f34c461c4e5f126a762ad",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612745",
+      "abbreviation": "hou",
+      "display_name": "Houston Rockets",
+      "asset_path": "frontend/public/nba/teams/hou/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/hou.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Houston Rockets/houston-rockets_big_square.png",
+        "circle.png": "NBA/Western Conference/Houston Rockets/houston-rockets_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Houston Rockets/houston-rockets_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Houston Rockets/houston-rockets_small_circle_badge.png"
+      },
+      "sha256": "3ed12162c801c26efc8cc10170481f45a57e79e42d3f72db640dc5b7942aef0c",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612754",
+      "abbreviation": "ind",
+      "display_name": "Indiana Pacers",
+      "asset_path": "frontend/public/nba/teams/ind/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/ind.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Indiana Pacers/indiana-pacers_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Indiana Pacers/indiana-pacers_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Indiana Pacers/indiana-pacers_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Indiana Pacers/indiana-pacers_small_circle_badge.png"
+      },
+      "sha256": "16832bf715e580c2e9fb900eb622c5d329dfc7629bf13844e9c6cc908b6efc85",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612746",
+      "abbreviation": "lac",
+      "display_name": "LA Clippers",
+      "asset_path": "frontend/public/nba/teams/lac/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/lac.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/LA Clippers/la-clippers_big_square.png",
+        "circle.png": "NBA/Western Conference/LA Clippers/la-clippers_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/LA Clippers/la-clippers_small_square.png",
+        "small-circle.png": "NBA/Western Conference/LA Clippers/la-clippers_small_circle_badge.png"
+      },
+      "sha256": "4951344c7a448c9e623c21dee458b39a3cce39740dd957691cc3e79ef2627d06",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612747",
+      "abbreviation": "lal",
+      "display_name": "Los Angeles Lakers",
+      "asset_path": "frontend/public/nba/teams/lal/primary.svg",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/lal.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": "NBA/Western Conference/Los Angeles Lakers/los-angeles-lakers.svg",
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Los Angeles Lakers/los-angeles-lakers_big_square.png",
+        "circle.png": "NBA/Western Conference/Los Angeles Lakers/los-angeles-lakers_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Los Angeles Lakers/los-angeles-lakers_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Los Angeles Lakers/los-angeles-lakers_small_circle_badge.png"
+      },
+      "sha256": "8b8c015714c73a6948b8428fb9b29b85143b03dc0bc39625605fb33783525cf7",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612763",
+      "abbreviation": "mem",
+      "display_name": "Memphis Grizzlies",
+      "asset_path": "frontend/public/nba/teams/mem/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/mem.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Memphis Grizzlies/memphis-grizzlies_big_square.png",
+        "circle.png": "NBA/Western Conference/Memphis Grizzlies/memphis-grizzlies_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Memphis Grizzlies/memphis-grizzlies_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Memphis Grizzlies/memphis-grizzlies_small_circle_badge.png"
+      },
+      "sha256": "f0548312e728c31a96fbb87e0301653b886d3f11115018959cd4cb7f29c4cddc",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612748",
+      "abbreviation": "mia",
+      "display_name": "Miami Heat",
+      "asset_path": "frontend/public/nba/teams/mia/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/mia.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Miami Heat/miami-heat_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Miami Heat/miami-heat_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Miami Heat/miami-heat_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Miami Heat/miami-heat_small_circle_badge.png"
+      },
+      "sha256": "b3d90b269414caed0e6c80cc79a5822fd1578a7fe65a757503308c0eeb4f2dde",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612749",
+      "abbreviation": "mil",
+      "display_name": "Milwaukee Bucks",
+      "asset_path": "frontend/public/nba/teams/mil/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/mil.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Milwaukee Bucks/milwaukee-bucks_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Milwaukee Bucks/milwaukee-bucks_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Milwaukee Bucks/milwaukee-bucks_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Milwaukee Bucks/milwaukee-bucks_small_circle_badge.png"
+      },
+      "sha256": "f99545721fcf3bcbd51eaf3571f7ef6621c497bfe38747fb0e107bae0554eb3e",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612750",
+      "abbreviation": "min",
+      "display_name": "Minnesota Timberwolves",
+      "asset_path": "frontend/public/nba/teams/min/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/min.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Minnesota Timberwolves/minnesota-timberwolves_big_square.png",
+        "circle.png": "NBA/Western Conference/Minnesota Timberwolves/minnesota-timberwolves_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Minnesota Timberwolves/minnesota-timberwolves_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Minnesota Timberwolves/minnesota-timberwolves_small_circle_badge.png"
+      },
+      "sha256": "321334a036d4c3add3a7a798e2192579065d4358eb3413bd7f00e9ab8f6bf992",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612740",
+      "abbreviation": "nop",
+      "display_name": "New Orleans Pelicans",
+      "asset_path": "frontend/public/nba/teams/nop/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/no.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/New Orleans Pelicans/new-orleans-pelicans_big_square.png",
+        "circle.png": "NBA/Western Conference/New Orleans Pelicans/new-orleans-pelicans_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/New Orleans Pelicans/new-orleans-pelicans_small_square.png",
+        "small-circle.png": "NBA/Western Conference/New Orleans Pelicans/new-orleans-pelicans_small_circle_badge.png"
+      },
+      "sha256": "8b2af43ae1ffb2d2c0ee23a8846f89e8bf115ff2a558b1bf2e112d93e59f1d02",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612752",
+      "abbreviation": "nyk",
+      "display_name": "New York Knicks",
+      "asset_path": "frontend/public/nba/teams/nyk/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/New York Knicks/new-york-knicks_big_square.png",
+        "circle.png": "NBA/Eastern Conference/New York Knicks/new-york-knicks_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/New York Knicks/new-york-knicks_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/New York Knicks/new-york-knicks_small_circle_badge.png"
+      },
+      "sha256": "7fe75ad7ddb14079cfc926ec170cb6d80ebd2a7369a16441d027c003c8e38eb4",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612760",
+      "abbreviation": "okc",
+      "display_name": "Oklahoma City Thunder",
+      "asset_path": "frontend/public/nba/teams/okc/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/okc.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Oklahoma City Thunder/oklahoma-city-thunder_big_square.png",
+        "circle.png": "NBA/Western Conference/Oklahoma City Thunder/oklahoma-city-thunder_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Oklahoma City Thunder/oklahoma-city-thunder_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Oklahoma City Thunder/oklahoma-city-thunder_small_circle_badge.png"
+      },
+      "sha256": "1c9406a1318c3e5cad1205eada3983bfa0d38b76f271f530c97f3cf876fba51c",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612753",
+      "abbreviation": "orl",
+      "display_name": "Orlando Magic",
+      "asset_path": "frontend/public/nba/teams/orl/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/orl.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Orlando Magic/orlando-magic_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Orlando Magic/orlando-magic_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Orlando Magic/orlando-magic_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Orlando Magic/orlando-magic_small_circle_badge.png"
+      },
+      "sha256": "34aa7327d670d3ea15c7d7e7be9b0e2f66e6a0e7119a111261fbd6576c966a56",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612755",
+      "abbreviation": "phi",
+      "display_name": "Philadelphia 76ers",
+      "asset_path": "frontend/public/nba/teams/phi/primary.svg",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/phi.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": "NBA/Eastern Conference/Philadelphia 76ers/philadelphia-76ers.svg",
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Philadelphia 76ers/philadelphia-76ers_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Philadelphia 76ers/philadelphia-76ers_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Philadelphia 76ers/philadelphia-76ers_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Philadelphia 76ers/philadelphia-76ers_small_circle_badge.png"
+      },
+      "sha256": "0d500d303ca624f87e880397e1dbde9d63ae02ed2ad4d389864db40620351a48",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612756",
+      "abbreviation": "phx",
+      "display_name": "Phoenix Suns",
+      "asset_path": "frontend/public/nba/teams/phx/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/phx.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Phoenix Suns/phoenix-suns_big_square.png",
+        "circle.png": "NBA/Western Conference/Phoenix Suns/phoenix-suns_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Phoenix Suns/phoenix-suns_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Phoenix Suns/phoenix-suns_small_circle_badge.png"
+      },
+      "sha256": "4f4b0742204ee9ba1c71ed1f2ab9b64fb4f2ec86b76685e4e62c728d1b4db5b1",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612757",
+      "abbreviation": "por",
+      "display_name": "Portland Trail Blazers",
+      "asset_path": "frontend/public/nba/teams/por/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/por.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Portland Trail Blazers/portland-trail-blazers_big_square.png",
+        "circle.png": "NBA/Western Conference/Portland Trail Blazers/portland-trail-blazers_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Portland Trail Blazers/portland-trail-blazers_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Portland Trail Blazers/portland-trail-blazers_small_circle_badge.png"
+      },
+      "sha256": "e51aa682e3aec6420ae8f62b39acc594b1d7842df9e26871e9fc2403bb7764ce",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612758",
+      "abbreviation": "sac",
+      "display_name": "Sacramento Kings",
+      "asset_path": "frontend/public/nba/teams/sac/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/sac.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Sacramento Kings/sacramento-kings_big_square.png",
+        "circle.png": "NBA/Western Conference/Sacramento Kings/sacramento-kings_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Sacramento Kings/sacramento-kings_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Sacramento Kings/sacramento-kings_small_circle_badge.png"
+      },
+      "sha256": "c203e12638405c491da951dfe59cb03d889ce36555c793660177ad58f3e0984a",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612759",
+      "abbreviation": "sas",
+      "display_name": "San Antonio Spurs",
+      "asset_path": "frontend/public/nba/teams/sas/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/sa.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/San Antonio Spurs/san-antonio-spurs_big_square.png",
+        "circle.png": "NBA/Western Conference/San Antonio Spurs/san-antonio-spurs_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/San Antonio Spurs/san-antonio-spurs_small_square.png",
+        "small-circle.png": "NBA/Western Conference/San Antonio Spurs/san-antonio-spurs_small_circle_badge.png"
+      },
+      "sha256": "ae234f9c1e8e778010dd08e495e66d3fe3aa29e9f93ad08bc88126958aae09d3",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612761",
+      "abbreviation": "tor",
+      "display_name": "Toronto Raptors",
+      "asset_path": "frontend/public/nba/teams/tor/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/tor.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Toronto Raptors/toronto-raptors_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Toronto Raptors/toronto-raptors_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Toronto Raptors/toronto-raptors_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Toronto Raptors/toronto-raptors_small_circle_badge.png"
+      },
+      "sha256": "7be2e4de0f091110b2df43607f7f3a60c24fd40927feb33f67c499478fcfd3a8",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612762",
+      "abbreviation": "uta",
+      "display_name": "Utah Jazz",
+      "asset_path": "frontend/public/nba/teams/uta/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/utah.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Western Conference/Utah Jazz/utah-jazz_big_square.png",
+        "circle.png": "NBA/Western Conference/Utah Jazz/utah-jazz_big_circle_badge.png",
+        "small.png": "NBA/Western Conference/Utah Jazz/utah-jazz_small_square.png",
+        "small-circle.png": "NBA/Western Conference/Utah Jazz/utah-jazz_small_circle_badge.png"
+      },
+      "sha256": "3b1a5cacb60e8aa64216a319d6bf4ad644b1c32c3c1755035e5db9c17f3e1316",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    },
+    {
+      "team_id": "1610612764",
+      "abbreviation": "was",
+      "display_name": "Washington Wizards",
+      "asset_path": "frontend/public/nba/teams/was/primary.png",
+      "original_source_url": "https://a.espncdn.com/i/teamlogos/nba/500/wsh.png",
+      "primary_source_repo": "https://github.com/frertommy/team-logos",
+      "primary_source_archive": "NBA.zip",
+      "svg_source_path": null,
+      "alternate_variants": {
+        "primary.png": "NBA/Eastern Conference/Washington Wizards/washington-wizards_big_square.png",
+        "circle.png": "NBA/Eastern Conference/Washington Wizards/washington-wizards_big_circle_badge.png",
+        "small.png": "NBA/Eastern Conference/Washington Wizards/washington-wizards_small_square.png",
+        "small-circle.png": "NBA/Eastern Conference/Washington Wizards/washington-wizards_small_circle_badge.png"
+      },
+      "sha256": "169cd558bfda91fa0f7b3771916f72543401ee68cb56cfb69e741c63d6c2b570",
+      "rights_status": "owner_marks;repository_terms_unverified"
+    }
+  ],
+  "attribution": "Official marks belong to their respective NBA team and league owners. Local assets retained for internal application use from identified public archive sources."
+}

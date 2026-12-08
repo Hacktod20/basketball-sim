@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Basketball Sim</title>
+    <link rel="stylesheet" href="/assets/app.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">AUTONOMOUS WORLD</p>
+        <h1>Basketball Sim</h1>
+      </div>
+      <div id="world-status" class="status">Connecting</div>
+    </header>
+    <main>
+      <section class="hero">
+        <article>
+          <p class="label">NEXT FIXTURE</p>
+          <div id="next-fixture" class="fixture-large">Loading fixture data...</div>
+        </article>
+        <article>
+          <p class="label">WORLD CLOCK</p>
+          <div id="world-clock" class="clock">--</div>
+        </article>
+      </section>
+      <nav class="tabs" aria-label="Basketball Sim views">
+        <button class="active" data-view="fixtures">Fixtures</button>
+        <button data-view="matches">Matches</button>
+        <button data-view="standings">Standings</button>
+        <button data-view="teams">Teams</button>
+        <button data-view="players">Players</button>
+      </nav>
+      <section id="view" class="panel"></section>
+    </main>
+    <script src="/assets/app.js"></script>
+  </body>
+</html>
