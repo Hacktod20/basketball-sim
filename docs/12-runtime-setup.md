@@ -1,8 +1,10 @@
 # Runtime setup and operator guide
 
-This guide covers the current PostgreSQL-backed runtime code. It does not claim
-that a host has been configured or that the basketball rules are complete.
-Use a test world or test database before pointing it at long-lived data.
+This guide covers the PostgreSQL-backed runtime code and generic operator
+procedures. The current EC2 deployment and its exact verified configuration are
+recorded in [Project Memory and Handoff](./PROJECT_MEMORY_AND_HANDOFF.md).
+The basketball rules remain incomplete. Use a disposable world or database for
+recovery tests; do not use the sample fixture-update SQL against production.
 
 ## What runs
 
@@ -20,10 +22,12 @@ box-score projection in one transaction. A restarted worker restores its
 snapshot and PRNG state. A worker does not need a browser, API request, broker
 or external sports feed to progress the world.
 
-`BASKETBALL_SIM_TIME_SCALE=1` maps modeled game-clock seconds to approximately
-the same number of wall-clock seconds. This is not broadcast-time accurate:
-timeouts, intermissions, reviews and full stoppage modeling are not implemented.
-Use a higher scale only for controlled accelerated tests.
+`BASKETBALL_SIM_TIME_SCALE=1` is the code's approximate game-clock-to-wall-clock
+mapping, not broadcast-time accurate: timeouts, intermissions, reviews and full
+stoppage modeling are not implemented. The deployed EC2 services were verified
+with `BASKETBALL_SIM_TIME_SCALE=60`, which is accelerated and differs from the
+intended real-world-paced product direction. Check the project memory before
+changing this production value.
 
 ## PostgreSQL and application setup
 
@@ -143,7 +147,7 @@ sudo install -m 0644 infra/systemd/basketball-sim-worker@.service /etc/systemd/s
 sudo install -m 0644 infra/systemd/basketball-sim-api.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now basketball-sim-world
-sudo systemctl enable --now basketball-sim-worker@1 basketball-sim-worker@2
+sudo systemctl enable --now basketball-sim-worker@1
 sudo systemctl enable --now basketball-sim-api
 ```
 
@@ -152,20 +156,23 @@ Inspect and stop:
 ```bash
 systemctl status basketball-sim-world basketball-sim-worker@1 basketball-sim-api
 journalctl -u basketball-sim-world -f
-sudo systemctl stop basketball-sim-worker@1 basketball-sim-worker@2 basketball-sim-world
+sudo systemctl stop basketball-sim-worker@1 basketball-sim-world
 ```
 
 Do not install these units before verifying the target's Python and PostgreSQL
 versions, database authentication, disk space and service-user permissions.
+Start with one worker; increase worker count only after concurrency and
+recovery have been measured.
 
 ## Current implementation boundary
 
-Possession transitions and state/event commits are resumable and idempotently
-leased. The match prototype now tracks fatigue and minutes and performs
-fatigue-driven substitutions at possession boundaries, and disqualifies a
-player after six shooting fouls. These mechanics are not yet calibrated and
-do not include team-foul bonuses. The rules still lack injury adjudication,
-complete NBA clocks/violations, spatial player movement, and competition
-postseason progression. The 30-team schedule is generated-format data, not
-the official NBA schedule. No service is considered deployed until the
-operator confirms service status and the restart/recovery smoke test.
+Possession transitions and state/event commits are resumable and leased. The
+deployed spatial engine advances 2D kinematic player/ball state in fixed
+100-ms internal ticks and includes simplified screens, drives, passes, shot
+contests, rebounds, fatigue and fouls. These mechanics are not a complete
+physical or NBA rules model and are not calibrated to NBA accuracy. Team-foul
+bonus rules, injuries, complete clock/violation handling, and postseason
+progression remain incomplete. The 30-team schedule is generated-format data,
+not the official NBA schedule. See the project memory for the scope of
+recovery tests; an active-match machine-reboot recovery and database restore
+have not been verified.

@@ -4,6 +4,14 @@ These documents describe the research and proposed implementation of Basketball
 Sim as a persistent, server-owned basketball world. A browser or other client
 may observe the world; it does not own its clock or control whether it runs.
 
+## Start here
+
+Read [Project Memory and Handoff](./PROJECT_MEMORY_AND_HANDOFF.md) first for
+the current verified source, deployed system, infrastructure, data counts,
+calibration evidence, limitations, and next action. The dated documents below
+preserve earlier research and design decisions; their status statements may be
+historical or superseded.
+
 ## Reading order
 
 1. [01 — Basketball knowledge, rules and simulation research](./01.md)
@@ -28,9 +36,8 @@ may observe the world; it does not own its clock or control whether it runs.
   database, messaging, analytical, and rendering layers are separate.
 - Document 08 records the selected generated-schedule/real-world-time direction
   and the NBA data, timing, and AWS prerequisites still to resolve.
-- Document 09 is the current implementation checkpoint. It distinguishes
-  completed local work from proposed, undeployed infrastructure and records
-  verification results and remaining milestones.
+- Document 09 is a historical 7 December 2026 implementation checkpoint. Its
+  infrastructure and deployment status is superseded by the project memory.
 - Document 10 re-evaluates the system, compares serious architecture
   alternatives, selects the initial modular-monolith direction, and records
   reusable, modified, and deferred components.

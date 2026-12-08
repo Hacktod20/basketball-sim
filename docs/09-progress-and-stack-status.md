@@ -4,6 +4,12 @@
 **Purpose:** Record what is implemented, what is only a target design, and
 what remains before Basketball Sim is an autonomous, persistent world.
 
+> Historical status snapshot. The EC2 deployment, NBA data integration,
+> spatial engine, calibration reports, and later reliability work described
+> after this date supersede some statements below. See
+> [Project Memory and Handoff](./PROJECT_MEMORY_AND_HANDOFF.md) for verified
+> current state; this file is retained to preserve the earlier record.
+
 ## 1. Product direction
 
 Basketball Sim is intended to be a server-owned basketball world. Its runtime,

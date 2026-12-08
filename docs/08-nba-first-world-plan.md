@@ -1,6 +1,6 @@
 # Basketball Sim — NBA-First Data and World-Time Plan
 
-**Status:** Product direction recorded; NBA source schema inspected, but data rights and ingestion remain unresolved
+**Status:** Historical direction and source plan. The NBA import has since been implemented and verified on EC2; current counts and unresolved rights are recorded in [Project Memory and Handoff](./PROJECT_MEMORY_AND_HANDOFF.md).
 **Related research:** [01 — Basketball knowledge, rules and simulation research](./01.md)
 **Related architecture:** [02 — World architecture](./02-world-architecture.md)
 

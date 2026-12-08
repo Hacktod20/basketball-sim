@@ -37,6 +37,11 @@ player/team inputs, deterministic state transitions, and replayable events.
 The detailed product, licensing, data, and deployment decisions are in
 [`docs/`](docs/README.md).
 
+For the verified current deployment, infrastructure access, imported-data
+inventory, calibration results, known limitations, and the exact next
+operator action, start with the
+[Project Memory and Handoff](docs/PROJECT_MEMORY_AND_HANDOFF.md).
+
 ## Development
 
 Requires CPython 3.12–3.14.

@@ -1,0 +1,770 @@
+# Basketball Sim - Project Memory and Operational Handoff
+
+This is the maintained operational source of truth for the current repository,
+deployed implementation, infrastructure, data, calibration evidence, and
+unfinished work. Read it before substantial work and append a dated handoff
+entry after each substantial implementation, investigation, deployment, or
+infrastructure task. Keep prior entries; do not rewrite history to make an
+unfinished feature look complete.
+
+The other documents under `docs/` preserve research, decisions, and plans.
+Where their status descriptions conflict with this file, use this file for
+current state and keep the older document as historical context.
+
+## CURRENT PROJECT STATE
+
+| Item | Verified state |
+|---|---|
+| Last updated | 2026-12-08T23:37:46Z. Live host state was last read at 2026-12-08T23:21:37Z. |
+| Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). Deployed code baseline: `507e4cdfba2ae80cf3de75c922366b554c234a76`. |
+| Deployed code | Commit `507e4cdfba2ae80cf3de75c922366b554c234a76`, matching the pre-documentation `origin/main`. EC2 checkout was clean at this commit. |
+| Deployment status | Running and healthy at the last check: `/health`, `/ready`, `/api/world`, `/api/teams`, and `/api/players` returned HTTP 200. No live match was running. |
+| Engine and ruleset | `match-spatial-0.3.0`; world ruleset label `nba-format-prototype-2026-27-v1`. This is a prototype, not a complete or rules-certified NBA engine. |
+| World | `fictional-nba-world-1`, season `fictional-nba-2026-27`; 30 teams, 526 current roster memberships, 1,230 generated fixtures, 1 finished match, 0 running matches at verification. The schedule and results are simulated, not official NBA data. |
+| Infrastructure | AWS account `611491981409`, region `us-east-1`; EC2 `i-06cc16e0a6cdf58a6`, `t3a.medium`, Amazon Linux 2023.12.20261204. PostgreSQL and application processes run on this one host. |
+| Current runtime clock setting | `BASKETBALL_SIM_TIME_SCALE=60` in the active services. This is accelerated relative to the intended real-world-paced world; it is not broadcast-time accurate. |
+| Most recently completed task | Reconstructed and verified the project history, deployed host, NBA data inventory, calibration evidence, and runtime status; created this handoff and reconciled stale operator/status documentation. |
+| Outstanding work | Protect the PostgreSQL data with a verified off-host backup/restore procedure; improve held-out calibration gaps; test host restart with an active match in an isolated environment; establish rights for imported assets/data. |
+| Exact next action | Establish an encrypted off-host backup for PostgreSQL, restore it into a disposable database, and compare schema/version and row-count checks before using that copy for an active-match host-restart test. Do not use the production world for destructive recovery tests. |
+
+### Quick operational access
+
+From an operator terminal with AWS credentials and the Session Manager plugin:
+
+```bash
+aws ssm start-session \
+  --target i-06cc16e0a6cdf58a6 \
+  --region us-east-1
+```
+
+On the host, use `systemctl status` and `journalctl` for the application units.
+The API is loopback-only:
+
+```bash
+curl -sS http://127.0.0.1:8080/health
+curl -sS http://127.0.0.1:8080/ready
+curl -sS http://127.0.0.1:8080/api/world
+sudo systemctl status basketball-sim-api basketball-sim-world \
+  basketball-sim-worker@1 postgresql
+sudo journalctl -u basketball-sim-world --since '1 hour ago' --no-pager
+sudo -u postgres psql -d basketball_sim
+```
+
+Do not print `/etc/basketball-sim/world.env` or expose database credentials in
+terminal output, issue text, Git, or this file. The runtime environment file
+was intentionally not read during this handoff.
+
+## Contents
+
+- [Project intent and preserved decisions](#project-intent-and-preserved-decisions)
+- [History reconstructed from Git](#history-reconstructed-from-git)
+- [Current architecture and implementation status](#current-architecture-and-implementation-status)
+- [Runtime behavior and match engine](#runtime-behavior-and-match-engine)
+- [Database and NBA data inventory](#database-and-nba-data-inventory)
+- [Data provenance and rights](#data-provenance-and-rights)
+- [Calibration and model performance](#calibration-and-model-performance)
+- [Reliability, tests, and capacity evidence](#reliability-tests-and-capacity-evidence)
+- [Infrastructure inventory](#infrastructure-inventory)
+- [Deployment, operations, and recovery](#deployment-operations-and-recovery)
+- [Important source files](#important-source-files)
+- [Known unknowns and prioritized outstanding work](#known-unknowns-and-prioritized-outstanding-work)
+- [Append-only handoff history](#append-only-handoff-history)
+
+## Project intent and preserved decisions
+
+Basketball Sim is intended to be an autonomous, persistent basketball world.
+The server owns the world clock, fixtures, game transitions, results,
+standings, and event history. A website or other client observes the world; it
+does not start games, determine results, or keep the simulation alive.
+
+The current implementation is a working prototype of that direction, not the
+finished product. The world is server-owned and runs without browser traffic,
+but the schedule, match rules, pacing, game behaviors, statistics, and
+recovery/capacity guarantees remain incomplete.
+
+Important decisions and constraints to retain:
+
+- Do not replace working foundations or restart the architecture without a
+  clear technical reason. The actual implementation is a Python modular
+  monolith with separate domain, runtime, data, and observer modules.
+- PostgreSQL is the runtime authority for this implementation. It runs locally
+  on the EC2 host and is not intended to be public or managed remotely.
+- DuckDB is used by the manual historical-data import/calibration tools; a
+  running match does not require the remote DuckDB catalog.
+- Do not make the browser, a frontend timer, an API request, cron, or an
+  external scheduled HTTP call responsible for world progression.
+- Do not claim that public NBA statistics or public logos are licensed for
+  copying, redistribution, or commercial use. Source and rights status must
+  travel with data and assets.
+- Do not describe a generated roster profile as a measured fact. The 12 current
+  roster profiles without observed statistical samples are explicitly low
+  confidence/neutral estimates.
+- Preserve Git history and older project documents. Label stale status rather
+  than erasing the record of earlier decisions.
+- Prefer implementation and measured verification over repeated planning.
+  Report actual outcomes, sample sizes, versions, limitations, and failures;
+  never claim NBA accuracy or capacity without evidence.
+- The user has asked that machine/data/recovery validation use the designated
+  EC2 environment, not the user's local development machine. Production
+  service restarts, data changes, and disruptive tests must be authorized and
+  must not be performed merely to write documentation.
+
+### Choices considered but not currently implemented
+
+The architecture/research documents discuss FastAPI/Pydantic, SQLAlchemy and
+Alembic, Next.js/React, Godot, NATS JetStream, Docker Compose, and a future
+8-vCPU/32-GiB benchmark host. These remain proposals, not the running stack.
+The actual observer is Python's standard-library HTTP server, the UI is static
+HTML/CSS/JavaScript, deployment is native `systemd`, and the only running
+database is local PostgreSQL. Redis, NATS, Caddy, Kubernetes, GPU rendering,
+blockchain execution, and automatic deployment are not present.
+
+## History reconstructed from Git
+
+The repository history contains the following chronological milestones. All
+listed commits are on `main`; the most recent source-code commit is the deployed
+`507e4cd`.
+
+| Date (UTC) | Commit | Milestone |
+|---|---|---|
+| 2026-12-07 | `fc4a790` | Initialize the autonomous basketball world project and its first schedule/world scaffolding. |
+| 2026-12-07 | `1533a75` | Optimize generated schedule validation. |
+| 2026-12-07 | `3614fdd` | Correct schedule daily-capacity assertions. |
+| 2026-12-07 | `6460981` | Resolve lint findings from remote CI. |
+| 2026-12-07 | `abb5489` | Provision the budget starter EC2 host. |
+| 2026-12-07 | `39112c0` | Record the autonomous-world architecture reset and baseline. |
+| 2026-12-07 | `12b0301` | Add the PostgreSQL-backed checkpointed world runtime, coordinator/worker leases, event persistence, and observer API. |
+| 2026-12-07 | `57d2f02` | Add fatigue-sensitive player rotation and minutes. |
+| 2026-12-07 | `a848fa7` | Fix first-advance checkpoint event capture. |
+| 2026-12-07 | `f971a21` | Add personal-foul tracking and foul-out substitutions. |
+| 2026-12-07 | `733e3fa` | Fix project-wide strict typing and validation findings. |
+| 2026-12-08 | `fdc3731` | Add the first spatial match model and record NBA-data source/rights constraints. |
+| 2026-12-08 | `4ed41b9` | Add NBA-data synchronization, profiles, team assets, and observer integration. |
+| 2026-12-08 | `71d2284` | Align runtime database access with local peer-auth configuration. |
+| 2026-12-08 | `25faa01` | Set a writable DuckDB cache/home for the service account. |
+| 2026-12-08 | `134338e` | Report persisted NBA database counts. |
+| 2026-12-08 | `f6c166f` | Refresh worker heartbeats while idle. |
+| 2026-12-08 | `cfca98c` | Bound player movement speed in the spatial engine. |
+| 2026-12-08 | `fe0b9f9` | Add reproducible historical calibration and profile re-derivation. |
+| 2026-12-08 | `14fa6de` | Improve turnover and rebound dynamics. |
+| 2026-12-08 | `840cb87` | Improve drive fouls, passing, and shot calibration. |
+| 2026-12-08 | `4564866` | Restore persisted spatial matches after engine upgrades. |
+| 2026-12-08 | `3cec229` | Serialize runtime schema migrations. |
+| 2026-12-08 | `507e4cd` | Serialize world startup and constrain deterministic match seeds to PostgreSQL `bigint`. |
+
+The development sequence was: deterministic synthetic-match prototype and
+generated NBA-format schedule; architecture reset toward an autonomous world;
+checkpointed PostgreSQL runtime; fatigue/rotation and foul improvements;
+spatial simulation; NBA source synchronization and assets; profile coverage;
+train/validation calibration; then crash/concurrency/startup fixes. Details
+below distinguish code that exists from behavior that has actually been
+verified on the host.
+
+## Current architecture and implementation status
+
+| Area | Implemented and verified | Partial or not established |
+|---|---|---|
+| Autonomous world | Systemd coordinator and worker are enabled and active; world time advances independently of the observer; due fixtures are polled and claimed. | Only one worker is deployed. The current time scale is accelerated. Multiple worlds, league lifecycles, bounded downtime catch-up policy, and 100-game capacity are not proven. |
+| Schedule | Deterministic generated 30-team, 1,230-fixture season; current database contains 1,230 scheduled fixtures. | This is not the official NBA schedule. Full opponent-matrix, date/rest/travel and current NBA schedule rules are not certified. |
+| Match execution | Versioned deterministic event/state engine; spatial state is persisted and resumable between possessions. | Prototype rules and outcome model omit many official rules and interactions; not calibrated to NBA accuracy. |
+| Spatial state | 2D kinematic player/ball state, movement, generated spacing, screens, drives, passes, contests, rebounds, contact and shot trajectories. | Not a rigid-body or tracking-data simulation. Movement is not persisted every 100-ms tick. Injuries, full officiating, many violations and team-foul bonus rules are absent. |
+| Player data | Canonical NBA player identities, imported history, current daily-roster snapshot, derived profiles and 30 team asset mappings are in PostgreSQL/repository. Current roster coverage is 526/526 profiles. | Profile ratings are estimates. Twelve current players have no observed historical statistical sample. Rights to source records and logo redistribution remain unverified. |
+| Persistence | PostgreSQL transactions persist ordered events, match snapshot/state, box-score projection, result and standings updates. Unique `(match_id, sequence)` and unique `event_id` constraints exist. | No verified off-host backup/restore. No demonstrated production database restore or failover. |
+| API and observer | Read-only JSON, replay and SSE routes; loopback server and a static observer page. Core routes returned HTTP 200 at the last check. | SSE queries PostgreSQL about once per second. No WebSocket/broker, public HTTPS endpoint, Next.js app, or user-facing load evidence. |
+| Competition | Regular-season standings update from completed simulated results. | NBA Cup, Play-In, playoff series, season completion, full tiebreakers, suspensions, and multi-world competition progression are not implemented. |
+| Operations | Systemd restarts services; live process/host state and one idle host reboot were checked. | No alerting/SLOs, central log setup, tested rollback, complete secrets-management review, or restore-tested backup policy. |
+
+## Runtime behavior and match engine
+
+### World clock, scheduling, and workers
+
+- World ID is `fictional-nba-world-1`; season is
+  `fictional-nba-2026-27`. The `fictional-` identifiers distinguish this
+  generated simulation from official NBA competitions.
+- `basketball-sim-world` initializes/validates the world, owns a PostgreSQL
+  advisory leader lock, updates persisted `world_time` about once per second,
+  expires old leases, and refreshes the coordinator heartbeat.
+- `basketball-sim-worker@1` polls for due fixtures/matches. Code defaults are
+  a 0.5-second polling interval, a 120-second lease, and a worker heartbeat
+  interval of 5 seconds. The active service environment confirms the 120-second
+  lease and accelerated time scale; the poll interval is not explicitly set
+  and therefore uses the code default.
+- Fixture and match claims use PostgreSQL row locks with `FOR UPDATE SKIP
+  LOCKED`. A match has one persisted claim at a time; the database uniqueness
+  constraints prevent a second match for the same fixture.
+- A new fixture freezes player/team inputs, seed, engine version, and ruleset
+  in `input_snapshot`. The match seed is a SHA-256-derived fixture/season value
+  bounded to signed PostgreSQL `bigint`.
+- Workers call the engine for one possession at a time. Events, updated
+  snapshot, sequence, scores, box-score projection, lease release, and final
+  result/standings changes are written transactionally.
+- The world clock follows host/PostgreSQL UTC. The active production setting
+  `BASKETBALL_SIM_TIME_SCALE=60` makes match-step scheduling accelerated;
+  `_next_step_delay` is `max(1 second, game seconds elapsed / time scale)`.
+  This differs from the intended real-world-paced product direction and from
+  the sample `world.env.example` value of 1.
+- Spatial calculations use internal 100-ms ticks, but durable checkpoints are
+  at possession transitions, not every 100 ms. There is no model for every
+  real-world stoppage or broadcast-duration interval.
+- After downtime, an expired lease becomes claimable and a due match advances
+  from its last persisted state. The code does not implement a fully specified
+  wall-time catch-up policy, lag cap, event-time backfill, or operator-selected
+  pause/replay mode.
+
+### Match engine
+
+- The previous possession prototype is `match-prototype-0.3.0`. The active
+  spatial engine is `match-spatial-0.3.0`, spatial snapshot schema 5. Restore
+  paths accept selected snapshots from spatial versions 0.1.0 and 0.2.0 after
+  checksum/schema checks.
+- Regulation is four 12-minute periods, the prototype overtime is 5 minutes,
+  and the shot clock is 24 seconds. The label
+  `nba-format-prototype-2026-27-v1` does not mean all current NBA rules are
+  implemented.
+- Court is 94 by 50 feet. The engine moves active players toward generated
+  offensive/defensive targets, attaches/carries a ball owner, simulates pass
+  flight, detects pairwise player overlap/contact, creates a pick-and-roll
+  setup, drives, selects receivers, estimates contests, shoots, animates a
+  generated ball landing, and assigns a rebound.
+- Player speed, acceleration, fatigue, shooting, handling, passing, usage,
+  decision-making, steal/defense, rebounding, fouls, and lineup/fatigue state
+  influence some of these choices and outcomes. These relationships are
+  simplified formulas, not empirically identified causal effects.
+- Events include possession/action, screen, drive/contact, attempted/completed/
+  intercepted pass, turnover, shot/contest/make/miss, foul/free throw, assist,
+  rebound, substitution, period, and final result events.
+- Fatigue-driven substitutions and six-personal-foul disqualification are
+  implemented. Non-shooting drive fouls are tracked without free throws.
+- Missing/incomplete behavior includes injuries, team-foul bonus free throws,
+  a complete NBA violation and timeout model, full transition/off-ball
+  tactics, audited referee decisions, tracking-data-driven positions, and
+  calibrated game pacing. Do not describe this as a full physics engine or
+  complete NBA rulebook implementation.
+
+### Event persistence, recovery, and observer
+
+- Runtime schema is defined in `src/basketball_sim/runtime/database.py`.
+  `match_events` has per-match ordered sequences and unique event IDs.
+- Match snapshots include engine/ruleset/input identity, score, clocks,
+  player statistics/fatigue/lineups, PRNG state, and spatial court/ball state.
+  Checksum and schema validation reject corrupt or incompatible state rather
+  than silently starting a new game.
+- The API is `ThreadingHTTPServer`, not FastAPI. It serves the static page and
+  `/health`, `/ready`, `/api/world`, `/api/fixtures`, `/api/matches`,
+  `/api/standings`, `/api/teams`, `/api/players`, event replay, box scores, and
+  SSE.
+- SSE reads committed PostgreSQL events in sequence and checks for new rows
+  every second. PostgreSQL, not the stream, is the permanent history.
+- The static observer is under `frontend/public/`; the system remains
+  independent of that page being open.
+
+## Database and NBA data inventory
+
+### Runtime database
+
+- Engine: PostgreSQL 15.20 on the EC2 host.
+- Database: `basketball_sim`; application role: `basketball_sim`.
+- Data directory: `/var/lib/pgsql/data`; `SHOW listen_addresses` returned
+  `localhost`, and `ss` showed PostgreSQL only on `127.0.0.1:5432`.
+- Runtime schema includes `worlds`, `teams`, `players`, `rosters`, `fixtures`,
+  `matches`, `match_events`, `player_box_scores`, `standings`,
+  `runtime_heartbeat`, and `schema_migrations`. `worlds` holds world clock and
+  engine identity; `teams`, `players`, and `rosters` hold simulation entities
+  and memberships; `fixtures` tracks the generated schedule and claims;
+  `matches` stores lifecycle, scores, seeds, inputs, and resumable snapshots;
+  `match_events` is the ordered event log; `player_box_scores` is the
+  per-match stat projection; `standings` stores season records; and
+  `runtime_heartbeat` records process health. `schema_migrations` records
+  applied schema versions. NBA source tables and their roles are listed below.
+- The host reported schema migration versions 3 and 4, applied at
+  `2026-12-07 22:28:03Z` and `2026-12-08 10:56:47Z`. Schema setup is
+  idempotent and uses advisory locking; this is not Alembic.
+- Runtime tables at the last inventory: 30 teams, 526 roster rows, 1,230
+  scheduled fixtures, 1 finished match, and 2,098 persisted match events.
+- Production data remains on the root EBS volume. There is no verified
+  production backup or restore process; see [Infrastructure inventory](#infrastructure-inventory).
+
+### Imported NBA/source data
+
+Direct counts were read from the live database on 2026-12-08. Season/date
+coverage is source-derived and does not mean every table has identical
+coverage.
+
+| Table / asset | Current rows/files | Verified coverage or meaning |
+|---|---:|---|
+| `nba_players` | 4,483 | Canonical source player identities. |
+| `nba_player_seasons` | 21,160 | Seasons 1997-2027 (31 season labels). |
+| `nba_team_memberships` | 27,000 | Deduplicated persisted player/team/season/type rows. The successful sync-run JSON reports 42,015 for its membership count; this discrepancy is unresolved and must not be silently treated as equivalent. |
+| `nba_team_seasons` | 922 | Source team-season identities/metadata; current 2027 season contains the 30 NBA teams used by the runtime. |
+| `nba_rosters_daily` | 17,326 | Daily snapshots; season 2027 latest snapshot is 2026-12-07 with 526 memberships across 30 teams. |
+| `nba_games` | 41,448 | Imported source schedule/game rows dated 1996-11-01 through 2027-04-11. These do not replace the generated world fixtures. |
+| `nba_player_game_logs` | 848,899 | Imported player-game records dated 1996-11-01 through 2026-12-07. |
+| `nba_game_events` | 19,226,983 | Imported play-by-play/action records. |
+| `nba_game_rotations` | 2,380,787 | Imported player rotation records. |
+| `nba_player_availability` | 1,397,882 | Imported historical player game-status and availability/injury-source records. |
+| `nba_combine_measurements` | 1,503 | Measurements; source combine years span 2001-2027. |
+| `nba_player_profiles` | 2,934 | Derived simulation profiles; latest `calculated_at` observed at 2026-12-08 21:01:14Z. |
+| `nba_asset_manifest` | 30 | Canonical team-to-logo mapping with source URL, repository, checksum, and rights status. |
+| Local team-logo files | 184 | 180 PNG and 4 SVG files across 30 team directories; all 30 primary PNG paths exist. Rights remain unresolved. |
+| Runtime roster coverage | 526/526 | All latest roster memberships have a profile and required simulation attributes; 514 have observed-stat samples, 12 have zero observed-stat samples; 90 are two-way memberships. |
+
+`nba_sync_runs` is the synchronization audit ledger, with status, source,
+checkpoint, reported counts, errors, and start/finish timestamps. Its total
+row count was not separately captured. The code exposes
+`basketball-sim-nba-sync` for source import and roster publication and
+`basketball-sim-nba-profiles` for re-deriving persisted profiles; both write
+to PostgreSQL and must not be rerun against production without explicit
+approval. `basketball-sim-calibrate --training-games-per-candidate 24
+--validation-games 120 --output <path>` runs the read-only calibration and
+writes a JSON report. These entrypoints are defined in `pyproject.toml`.
+
+The first successful full import ran from `2026-12-08 10:59:02Z` to
+`11:28:12Z`, source `llimllib-nba-duckdb`. That run recorded 532 derived
+profiles; a later profile re-derivation produced the current 2,934 profiles
+without re-downloading the source data. The preceding run failed because
+DuckDB could not find `/home/basketball_sim`; setting a writable DuckDB home
+under `/var/lib/basketball-sim/duckdb` fixed that startup problem.
+
+Two facts require care when reusing the import history:
+
+1. The successful run metadata says 42,015 team membership records while the
+   current normalized membership table has 27,000 rows. The persisted table
+   count is the direct current count. The run-field semantics or import
+   discrepancy still needs investigation.
+2. The latest daily snapshot is from 2026-12-07, not a live real-time roster
+   feed. It is an imported snapshot, not proof of today's availability.
+
+No player headshot or tracking-coordinate dataset is present in the current
+inventory. The world schedule is generated locally; imported source schedules
+and games are used for historical references/calibration, not replayed as the
+simulated season's official fixtures.
+
+### Player profile derivation and coverage
+
+The profile derivation version is `nba-derived-profile-1.1.0`. It selects each
+player's latest available regular-season statistics, optionally enriches
+2026-27 season totals from BoxScoreLab, and uses the latest available combine
+measurements when present. Source values, formula version, sample size,
+confidence, and estimate descriptions are stored with the profile.
+
+Examples of derivations:
+
+- Shooting, free throws, usage, passing, handling, steals, blocks, and rebound
+  attributes are mapped from corresponding source rates/percentages into
+  bounded 0-100 ratings.
+- Rim finishing and midrange are proxies; midrange uses overall two-point
+  percentage, not shot-location data.
+- Speed/acceleration/strength are estimated from combine standing reach and/or
+  weight when available; otherwise neutral values carry zero physical-estimate
+  confidence. They are not measured game-tracking attributes.
+- Sample confidence is based on games played and capped. Profiles with no
+  historical statistical sample remain low-confidence/neutral rather than
+  receiving fabricated stats.
+
+Latest membership audit: 526/526 profiles, 526/526 with required simulation
+attributes, 514 with observed statistical samples, 12 without, 90 two-way
+memberships, and all 30 teams represented. Every current roster slot can enter
+the runtime profile loader; this does not prove that the profile ratings are
+accurate.
+
+### Sources and rights
+
+The current import code references:
+
+- NBA historical DuckDB catalog / upstream project:
+  [llimllib/nba_data](https://github.com/llimllib/nba_data) and
+  `https://basketball-data.billmill.org/nba/nba.duckdb`.
+- 2026-27 BoxScoreLab player-season totals:
+  `https://boxscorelab.com/downloads/2026-27-player-season-totals.csv`.
+- Combine measurements from
+  [ismayc/nba-season-data](https://github.com/ismayc/nba-season-data), file
+  `data/combine/anthro.csv`.
+- Local logo source repositories:
+  [frertommy/team-logos](https://github.com/frertommy/team-logos) and
+  [sportsdataverse/sdv-assets](https://github.com/sportsdataverse/sdv-assets).
+  The manifest also records original ESPN CDN URLs.
+- The `swar/nba_api` project is not currently used by `nba_sync.py`.
+
+The source repositories for the NBA DuckDB data and the two logo collections
+had no repository-level license found in the prior source review. The
+BoxScoreLab download page stated CC BY 4.0, but the exact scope and application
+to upstream NBA records have not been independently established. The logo
+manifest explicitly records `owner_marks;repository_terms_unverified` for all
+30 assets. Public availability is not permission. Redistribution and
+commercial-use rights remain unresolved; do not claim otherwise.
+
+## Calibration and model performance
+
+### Method
+
+The reproducible runner is
+`src/basketball_sim/runtime/calibration.py`. It reconstructs historical
+team/player-game summaries from imported logs, estimates possessions as
+`FGA + 0.44 * FTA - offensive rebounds + turnovers`, and compares distributions
+including mean, standard deviation, and q10/q50/q90.
+
+- Training seasons: 2010-2019; 24,118 historical team-game rows and 252,487
+  player-game rows.
+- Validation seasons: 2021-2026; 14,460 historical team-game rows and 154,333
+  player-game rows. Season 2020 is excluded.
+- The runner fits 9 candidates from shot-probability offsets
+  `-0.05, 0.05, 0.15` and three-point tendency multipliers `0.5, 0.75, 1.0`.
+  It runs 24 training seeds per candidate and 120 held-out seeds for both
+  baseline and selected tuning (240 simulated team-game observations per
+  model).
+- Candidate selection scores normalized errors in means, standard deviations,
+  and q10/q50/q90 over team and player metrics. The validation period is
+  separate from fitting.
+- Fixed training seeds begin at `2026120800`; held-out seeds begin at
+  `202612081000`. They are generated simulation seeds, not historical NBA game
+  identifiers.
+
+### Held-out result for engine 0.3.0
+
+Selected report tuning was `shot_probability_offset=0.15` and
+`three_point_tendency_multiplier=0.5`. The following table compares the
+historical validation mean with the tuned-simulation mean per team-game:
+
+| Metric | Historical mean | Simulated mean | Interpretation |
+|---|---:|---:|---|
+| Points | 113.54 | 113.18 | Close means; quantiles are also close: historical/simulated q10 97/96, q50 113/113, q90 130/132. |
+| Possessions | 101.21 | 107.63 | Simulated mean is high and the simulated distribution is too narrow (SD 2.71 vs 5.57). |
+| Offensive rating | 112.26 | 105.15 | Simulation remains low despite similar points, partly reflecting excess possessions. |
+| Field-goal percentage | .4702 | .4587 | Some remaining under-shooting. |
+| Three-point percentage | .3601 | .4005 | Simulated makes are too frequent. |
+| Free-throw attempts | 22.36 | 21.06 | Mean is close; distribution still differs. |
+| Turnovers | 13.32 | 18.01 | Materially too many turnovers. |
+| Offensive rebounds | 10.63 | 7.16 | Too few offensive rebounds. |
+| Defensive rebounds | 33.30 | 40.64 | Too many defensive rebounds. |
+| Assists | 25.81 | 19.28 | Too few assists. |
+| Fouls | 19.35 | 19.31 | Mean is close; it does not establish correct foul types/rules. |
+| Player minutes | 22.62 | 25.00 | Simulated player minutes are high on average. |
+| Player usage | .1035 | .1074 | Mean is close; distribution still differs. |
+
+These are distribution summaries, not evidence that the game is NBA-accurate.
+The best fitting candidate on the training objective is not proof of causal
+player ratings or realistic tactical behavior. The full reports retain
+standard deviations and q10/q50/q90 for the broader metric set.
+
+The calibrated parameters in a report do **not** automatically become live
+runtime defaults. `world.py` currently constructs the spatial session with
+default tuning (offset 0.0, multiplier 1.0). The live engine is version 0.3.0,
+but these selected report values have not been promoted into production match
+inputs.
+
+### Preserved reports and resource measurements
+
+The full JSON reports are on the EC2 root volume under
+`/var/lib/basketball-sim/calibration-reports/`:
+
+| File | Engine | Selected parameters | Wall | User CPU | System CPU | Peak RSS |
+|---|---|---|---:|---:|---:|---:|
+| `calibration-20261208.json` | 0.1.0 | offset .05, 3P multiplier .75 | 1,026.95 s | 971.05 s | .444 s | 364,228 KiB |
+| `calibration-20261208-engine-0.2.0.json` | 0.2.0 | offset .05, 3P multiplier .75 | 1,040.93 s | 987.64 s | .499 s | 364,036 KiB |
+| `calibration-20261208-engine-0.3.0.json` | 0.3.0 | offset .15, 3P multiplier .50 | 1,111.74 s | 987.44 s | .423 s | 364,236 KiB |
+
+These are individual calibration-process measurements, not service capacity
+measurements. The report files are currently on the host only; they are not
+archived in Git or a verified backup. Preserve them before any host replacement
+or storage change.
+
+## Reliability, tests, and capacity evidence
+
+### Verification evidence
+
+- The GitHub Actions run for deployed commit
+  `507e4cdfba2ae80cf3de75c922366b554c234a76` completed successfully on
+  2026-12-08 at 22:57 UTC:
+  [Python CI run 48181833690](https://github.com/Hacktod20/basketball-sim/actions/runs/48181833690).
+- It ran `pytest`: **30 passed in 23.12 seconds**, then `ruff check`: **all
+  checks passed**. The workflow does not run mypy or connect to a PostgreSQL
+  service.
+- The most recent recorded project-wide `mypy src` pass predates the later
+  NBA/spatial/calibration commits. Strict typing at deployed `507e4cd` is not
+  established by the current CI workflow.
+- This documentation task did not run code tests or alter/restart production.
+
+### Runtime recovery tests
+
+- A disposable reliability exercise ran 2 simultaneous matches. A worker was
+  terminated during progress; the remaining/restarted worker resumed from
+  persisted state. Restarting the coordinator did not stop match progress.
+- Match event-row counts matched their final sequences, sequences began at 1,
+  and no duplicate event IDs or multiple matches per fixture were observed in
+  that two-match exercise.
+- The production host was rebooted only after confirming there were no live
+  production matches. The enabled services recovered and `/ready` returned
+  ready afterward. This does **not** prove machine-reboot recovery while a
+  production match is active.
+- Deterministic snapshot/replay behavior has unit-test coverage. A
+  production-scale replay comparison after a real worker/host failure has not
+  been demonstrated.
+
+### Capacity and host-resource evidence
+
+- Concurrent match capacity tested: 2 in the disposable recovery exercise.
+  Production has one `basketball-sim-worker@1` process. No saturation or
+  sustained-load capacity is established.
+- One observed worker interval during a reliability check was approximately
+  5.5% CPU and 72.6 MB RSS. This is one short sample, not a benchmark.
+- At the 2026-12-08 23:21 UTC host check: 2 vCPU; 3,847 MiB RAM, 3,250 MiB
+  available; root filesystem 9.6 GiB used of 50 GiB. These are point-in-time
+  readings, not per-match capacity measurements.
+- The 100-concurrent-game goal is unproven. The proposed 8-vCPU/32-GiB
+  benchmark host in architecture docs is a test baseline, not a capacity
+  guarantee.
+- Unverified at scale: sustained concurrent match throughput, DB write
+  latency/IOPS, event-to-client latency, memory growth, long-term event
+  retention, worker saturation/fairness, 100-game load, and backup restore
+  duration.
+
+## Infrastructure inventory
+
+### AWS and EC2
+
+| Attribute | Verified value |
+|---|---|
+| Account / region | AWS account `611491981409`, `us-east-1`. |
+| CloudFormation | `basketball-sim-starter-live-v2`, status `CREATE_COMPLETE`; created 2026-12-07 16:05 UTC. |
+| Instance | `i-06cc16e0a6cdf58a6`, `t3a.medium`, running; EC2 status checks `ok` at the last AWS API check. |
+| Launch | 2026-12-07 16:07 UTC; AMI `ami-03131b864b200af53`. |
+| OS/kernel | Amazon Linux 2023.12.20261204, x86_64; kernel `6.18.65-130.183.amzn2023.x86_64`. |
+| CPU/RAM | 1 core, 2 threads (2 vCPU); AMD EPYC 7571; 3,847 MiB reported RAM; no swap. |
+| CPU credits | `standard` for this T3a instance; sustained CPU may be constrained by instance baseline. |
+| Root volume | `vol-05f58732ad515f60d`, encrypted 50-GiB gp3, 3,000 IOPS, 125 MiB/s, mounted as XFS root; `DeleteOnTermination=true`. |
+| Filesystem at check | 9.6 GiB used, 41 GiB available, 20%; PostgreSQL data directory about 6.6 GiB. |
+| Instance role | Instance profile `basketball-sim-starter-live-v2-ec2-ssm-profile`; template grants `AmazonSSMManagedInstanceCore`. |
+| Metadata | IMDS endpoint enabled, IMDSv2 required, hop limit 1. |
+| Monitoring | EC2 detailed monitoring disabled in the host template. |
+| Durable storage | Application data and PostgreSQL are on the one root EBS volume. No separate database volume was found in the host template. |
+
+The host is in the existing default VPC `vpc-0858a54f6b5cfe3ed`, subnet
+`subnet-04008656d5ebdb31e`, in `us-east-1a`. It has a public-subnet egress
+route, but its security group `sg-083d8da97756af81a` has **no ingress rules**.
+The group allows all IPv4 egress. The API binds only to `127.0.0.1:8080`;
+PostgreSQL binds to localhost on port 5432. SSH listens on the host but is not
+allowed through the security group. Session Manager is the intended admin
+path. No public API/reverse-proxy path is deployed.
+
+### Installed host software and services
+
+Verified versions: Python 3.12.16, Git 2.50.1, Docker CLI 25.0.14 / daemon
+25.0.18, PostgreSQL server/client 15.20, Amazon SSM agent. The active virtual
+environment has `psycopg` 3.3.10, DuckDB 1.5.6, and `pytz` 2026.6; system
+`pip` is 23.2.1 and `jq` is 1.8.1. The Docker RPM is 25.0.18. Docker daemon
+is active/enabled, but there are no running containers and `docker compose`
+is not installed as a Docker subcommand. Application processes run natively
+under systemd.
+
+| Unit | State at 2026-12-08 23:21 UTC | Role |
+|---|---|---|
+| `postgresql.service` | active, enabled | Private local authoritative database. |
+| `basketball-sim-world.service` | active, enabled | World clock/coordinator. |
+| `basketball-sim-worker@1.service` | active, enabled | One independent match worker. |
+| `basketball-sim-api.service` | active, enabled | Loopback observer API/static page. |
+| `docker.service` | active, enabled | Installed daemon; no running app containers. |
+| `amazon-ssm-agent.service` | active, enabled | Session Manager host access. |
+
+No second match worker is enabled. No Redis, NATS, Caddy, public load
+balancer, or Compose deployment was found in the active application stack.
+
+### Directories, config, logs, network
+
+- Deployed application checkout: `/opt/basketball-sim`.
+- Protected runtime configuration: `/etc/basketball-sim/world.env`. It is
+  consumed by systemd; its contents were not read or recorded.
+- Persistent application files: `/var/lib/basketball-sim/`.
+- DuckDB cache/home: `/var/lib/basketball-sim/duckdb/`.
+- Calibration JSON: `/var/lib/basketball-sim/calibration-reports/`.
+- PostgreSQL cluster: `/var/lib/pgsql/data`; active `pg_hba.conf` path
+  `/var/lib/pgsql/data/pg_hba.conf`; `archive_mode=off`, `wal_level=replica`.
+- Systemd unit templates in the repository:
+  `infra/systemd/basketball-sim-api.service`,
+  `infra/systemd/basketball-sim-world.service`, and
+  `infra/systemd/basketball-sim-worker@.service`.
+- App stdout/stderr is managed by the systemd journal; use `journalctl -u
+  <unit>`. No application log shipping/CloudWatch agent configuration was
+  found in the reviewed stack. Session Manager transcript logging settings
+  were not verified.
+- The AWS Backup plan/vault/EC2-job lists and snapshots for the attached root
+  volume were empty in `us-east-1` at inspection. No local backup/archive
+  timer was found; PostgreSQL WAL archiving is off. Other AWS regions, S3
+  objects, manual exports, and organization-level backup tooling were not
+  exhaustively inspected. **Do not conclude that a restorable backup exists.**
+- Root EBS is encrypted but marked delete-on-termination. No restore from
+  backup or EBS snapshot has been tested. Treat unexpected instance
+  termination as a data-loss risk until off-host backups and restore tests are
+  in place.
+
+## Deployment, operations, and recovery
+
+### Source and deployment
+
+- Repository remote: `https://github.com/Hacktod20/basketball-sim.git`.
+- Source branch: `main`. The deployed checkout at `/opt/basketball-sim` was
+  verified at `507e4cdfba2ae80cf3de75c922366b554c234a76`, clean, with the same
+  origin URL.
+- Deployment is manual through the existing Git checkout and Systems Manager;
+  `.github/workflows/ci.yml` runs tests and Ruff only. It does not deploy.
+- No deploy script or full historical command transcript was found. The
+  verified deployment shape is a Git checkout under `/opt/basketball-sim`,
+  native systemd services, and operator access by Session Manager; treat the
+  exact source-update/install sequence as unverified. Do not improvise a
+  production update before checking backup coverage, persisted engine
+  compatibility, service ownership, and an authorized maintenance window.
+- A root-run `git -C /opt/basketball-sim` check encountered Git's
+  `dubious ownership` protection. The check was performed read-only with a
+  command-scoped `safe.directory` setting; no global Git trust setting was
+  changed. Confirm the checkout owner before future pull/install commands.
+- `infra/cloudformation/basketball-sim-host.yaml` provisions the starter host,
+  role/profile, no-ingress security group, encrypted root disk, IMDSv2, and
+  bootstrap tools. The running app is installed natively; Docker Compose is
+  not the active deployment path.
+- No tested automatic rollback or schema-downgrade procedure exists. Schema
+  migrations are applied idempotently at startup and serialized, but old
+  database snapshots may not be readable by future code without a supported
+  restore path.
+
+### Normal operations
+
+1. Connect by Session Manager; do not open public PostgreSQL or SSH ingress.
+2. Check `systemctl status` for the coordinator, the active worker, API, and
+   PostgreSQL. Read journal logs when a unit is degraded or restarting.
+3. Check `/health`, `/ready`, and `/api/world` locally. `/health` is process
+   liveness; `/ready` additionally needs a fresh coordinator and worker
+   heartbeat.
+4. Inspect match/fixture state in PostgreSQL before restarting the worker or
+   coordinator. Do not run sample SQL from the generic runtime guide against
+   production; it mutates fixture tip-off state.
+5. Before updating code, verify backup/restore coverage and ensure the new
+   code can restore the currently persisted engine/snapshot versions. After
+   updating, confirm services active and `/ready` healthy.
+6. Use explicit `systemctl restart/stop` only for an authorized maintenance
+   task. No production service was restarted for this document.
+
+The generic service names and health endpoints are in
+[`docs/12-runtime-setup.md`](./12-runtime-setup.md). This handoff is authoritative
+for what is deployed and which sample setup instructions are safe/current.
+
+### Known runtime recovery coverage
+
+- Confirmed on production-like host: worker process termination while two
+  disposable matches advanced; coordinator restart; duplicate-event/fixture
+  checks; idle machine reboot with services recovering.
+- Not confirmed: active-match host reboot, actual database restore, lost EBS
+  recovery, corrupted snapshot fallback, prolonged network/database outage,
+  safe rollback across data migrations, or cross-region disaster recovery.
+- Do not change production fixtures or database rows to simulate failure.
+  Reproduce in a disposable database/world after a restorable backup exists.
+
+## Important source files
+
+| Path | Responsibility |
+|---|---|
+| `src/basketball_sim/domain/match.py` | Core match/player/team/event types, possession prototype, fatigue/fouls, checkpoints, checksums and PRNG restoration. |
+| `src/basketball_sim/domain/spatial.py` | Versioned 94x50-foot, 100-ms-tick kinematic engine; player/ball movement and possession behaviors. |
+| `src/basketball_sim/schedule.py` | Deterministic generated regular-season schedule and validation. |
+| `src/basketball_sim/league.py` | 30-team franchise seed data and competition identity. |
+| `src/basketball_sim/data/fictional_seed.py` | Deterministic fallback exhibition profiles; not actual player data. |
+| `src/basketball_sim/runtime/world.py` | World initialization, profile loading, schedule creation, advisory leadership, leases, match lifecycle, persistence and worker/coordinator loops. |
+| `src/basketball_sim/runtime/database.py` | PostgreSQL runtime and NBA schema, idempotent schema setup, advisory migration lock and connection configuration. |
+| `src/basketball_sim/runtime/nba_sync.py` | Remote DuckDB/CSV ingestion, player-profile derivation, roster publication, logo manifest and profile refresh command. |
+| `src/basketball_sim/runtime/calibration.py` | Historical train/validation queries, candidate tuning, distributions and resource reports. |
+| `src/basketball_sim/runtime/server.py` | Standard-library HTTP observer, readiness, JSON routes, static file serving, event replay and one-second-polling SSE. |
+| `frontend/public/` | Static browser observer, CSS/JS and NBA logo files. |
+| `frontend/public/nba/logo-manifest.json` | 30-team mapping, original/source URLs, checksums and explicit unverified rights status. |
+| `infra/cloudformation/basketball-sim-host.yaml` | EC2 starter infrastructure definition. |
+| `infra/systemd/` | Native app service templates and non-secret environment example. |
+| `tests/` | Schedule, standings, match engine, spatial engine, NBA profile/assets, and runtime-recovery unit tests. |
+| `.github/workflows/ci.yml` | GitHub Actions test and Ruff workflow; no deployment and no mypy step. |
+| `docs/01.md`-`docs/12-runtime-setup.md` | Historical research, architecture decisions, design proposals, status and operator material. |
+
+## Known unknowns and prioritized outstanding work
+
+1. **Backup and recovery:** create encrypted off-host backups for PostgreSQL,
+   set retention/restore objectives, restore into a disposable database, and
+   verify representative counts and migration compatibility. Determine whether
+   S3, AWS Backup, or another approved target is intended before provisioning.
+2. **Live-match restart:** after a verified restore path exists, test worker
+   termination, coordinator restart, and host reboot with an active match in
+   a disposable world. Verify exactly-once event IDs/sequences, score/box-score
+   reconciliation, deterministic replay, and world-clock behavior.
+3. **Calibration gaps:** investigate excess possessions/turnovers/defensive
+   rebounds and low assists/offensive rebounds; improve the model with focused
+   tests, rerun the same training/held-out process, and do not deploy report
+   parameters automatically.
+4. **Pacing:** reconcile the deployed `TIME_SCALE=60` with the product's
+   intended real-world pacing and define stoppage/intermission/downtime rules.
+   Do not switch production pacing without checking active matches and
+   explicit deployment approval.
+5. **Data accounting:** reconcile the successful sync-run membership count
+   (42,015) with the live normalized membership table (27,000), and make
+   reports distinguish source candidates, inserted/upserted records, and
+   final persisted rows.
+6. **Rights:** document acceptable use, retention, redistribution, and
+   commercial-use status for the NBA catalog, BoxScoreLab data, combine
+   source, and logo repositories before sharing or commercializing imported
+   assets/records.
+7. **Engine completeness:** implement/version team foul bonus, injuries,
+   violations, timeouts, availability behavior, team strategy and competition
+   progression; validate each against the cited rulebook edition.
+8. **Operational scale:** add reproducible full-path load tests and measure
+   concurrency, DB latency, event volume, CPU/RSS and recovery time. Current
+   evidence is 2 simultaneous matches, not 100.
+9. **Observability/deployment:** decide whether to add central logs/metrics,
+   TLS reverse proxy, deployment automation, and stronger rollback only after
+   the operational requirements and access model are explicit.
+
+### Information not verified
+
+- Rights to redistribute or commercially use the NBA-derived data and logo
+  images.
+- Off-host backup objects or plans outside the inspected `us-east-1` AWS
+  Backup/snapshot scope; S3 and other regions were not exhaustively inventoried.
+- AWS account-wide Session Manager transcript logging, CloudTrail retention,
+  and organization policies.
+- Exact secret-bearing runtime environment values; intentionally not read.
+- Full PostgreSQL authentication/pg_hba policy beyond loopback bind and the
+  active configuration file path.
+- More than two concurrent matches, sustained capacity, and active-match
+  machine reboot recovery.
+- Production-wide score/stat/event consistency beyond the single finished
+  match and targeted reliability exercise.
+- Whether a formal release/build artifact or managed restore workflow exists;
+  no such process was found in the repository/host paths reviewed.
+
+## Append-only handoff history
+
+### 2026-12-08 - Reconstruct and publish permanent project memory
+
+- **Task:** Reconstruct the project, deployment, imported data, calibration,
+  reliability tests, and outstanding work; create the permanent handoff
+  document and commit/push it without changing production.
+- **Completion timestamp:** 2026-12-08T23:37:46Z; live host details were read
+  through 23:21:37Z, and installed application dependency versions were
+  checked at 23:34 UTC.
+- **Implementation:** Added this source-of-truth handoff and updated the
+  documentation index, the historical status label, the NBA plan status, and
+  the runtime operator guide. Source/runtime implementation was not changed.
+- **Git status:** Branch `main`; deployed implementation baseline
+  `507e4cdfba2ae80cf3de75c922366b554c234a76`; this documentation-only
+  revision is at Git `HEAD` and does not change deployed code. Confirm the
+  full handoff commit with `git rev-parse HEAD` and publication/sync with
+  `git status --porcelain` and `git rev-list --left-right --count HEAD...@{u}`.
+- **Infrastructure:** Read-only verification only. No service restart,
+  infrastructure change, production data mutation, or secret read.
+- **Verification:** EC2/SSM checked current systemd services, API readiness,
+  loopback binds, database/schema/table counts, roster coverage, imported
+  data dates, report files, and system resources. AWS APIs checked instance,
+  EBS encryption, security group, CloudFormation, and backup/snapshot state
+  in `us-east-1`. GitHub Actions for source commit `507e4cd` passed 30 tests
+  and Ruff.
+- **Outcome:** The deployed engine is version 0.3.0, the runtime is live and
+  healthy, all 526 current roster slots have simulation profiles, and the
+  held-out calibration/reliability limitations are recorded with evidence.
+- **Outstanding issues:** No verified backup/restore; calibration still has
+  material statistical gaps; production uses accelerated time scale 60;
+  membership-count discrepancy and source rights are unresolved; active-match
+  host reboot and 100-game capacity are unverified.
+- **Next action:** Establish and restore-test an encrypted off-host PostgreSQL
+  backup in a disposable database before further disruptive recovery tests.
