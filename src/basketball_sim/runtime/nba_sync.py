@@ -194,7 +194,12 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
 
     duck: duckdb.DuckDBPyConnection | None = None
     try:
-        duck = duckdb.connect()
+        duck_home = Path(os.environ.get(
+            "BASKETBALL_SIM_DUCKDB_HOME",
+            "/tmp/basketball-sim-duckdb",
+        ))
+        duck_home.mkdir(parents=True, exist_ok=True)
+        duck = duckdb.connect(config={"home_directory": str(duck_home)})
         duck.execute("INSTALL httpfs")
         duck.execute("LOAD httpfs")
         duck.execute(f"ATTACH '{CATALOG_URL}' AS nba (READ_ONLY)")
