@@ -30,6 +30,8 @@ from basketball_sim.domain.match import (
 )
 from basketball_sim.domain.spatial import (
     ENGINE_VERSION,
+    LEGACY_ENGINE_VERSION,
+    PREVIOUS_ENGINE_VERSION,
     SpatialMatchSession,
 )
 from basketball_sim.league import nba_team_seed
@@ -363,6 +365,22 @@ def _match_inputs(fixture_id: str, home_id: str, away_id: str) -> MatchInputs:
     )
 
 
+def _restore_match_session(
+    inputs: MatchInputs,
+    snapshot: dict[str, Any],
+    engine_version: str,
+) -> MatchSession | SpatialMatchSession:
+    if engine_version in (
+        ENGINE_VERSION,
+        PREVIOUS_ENGINE_VERSION,
+        LEGACY_ENGINE_VERSION,
+    ):
+        return SpatialMatchSession(inputs, snapshot)
+    if engine_version == BASELINE_ENGINE_VERSION:
+        return MatchSession(inputs, snapshot)
+    raise ValueError(f"unsupported match engine version: {engine_version}")
+
+
 def _event_payload(event: MatchEvent) -> dict[str, Any]:
     return {
         "event_id": event.event_id,
@@ -607,14 +625,8 @@ def advance_match(match_id: str, worker_id: str) -> bool:
             int(inputs_json["seed"]),
             ruleset_version=inputs_json["ruleset_version"],
         )
-        session: MatchSession
         engine_version = inputs_json.get("engine_version", BASELINE_ENGINE_VERSION)
-        if engine_version == ENGINE_VERSION:
-            session = SpatialMatchSession(inputs, snapshot)
-        elif engine_version == BASELINE_ENGINE_VERSION:
-            session = MatchSession(inputs, snapshot)
-        else:
-            raise ValueError(f"unsupported match engine version: {engine_version}")
+        session = _restore_match_session(inputs, snapshot, engine_version)
         progress = session.advance(1)
         _insert_events(cursor, match_id, progress.events)
         _upsert_player_box_scores(cursor, match_id, progress.player_box_scores)
