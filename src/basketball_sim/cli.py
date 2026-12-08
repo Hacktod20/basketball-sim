@@ -7,19 +7,27 @@ from time import perf_counter
 
 from basketball_sim.data.fictional_seed import fictional_exhibition_inputs
 from basketball_sim.domain.match import EventType, MatchResult, simulate_game
+from basketball_sim.domain.spatial import simulate_spatial_game
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run a fictional Basketball Sim exhibition.")
     parser.add_argument("--seed", type=int, default=20261207, help="deterministic match seed")
     parser.add_argument("--games", type=int, default=1, help="number of seeded games to run")
+    parser.add_argument(
+        "--engine",
+        choices=("spatial", "baseline"),
+        default="spatial",
+        help="spatial runtime engine or previous possession prototype",
+    )
     args = parser.parse_args()
     if args.games < 1:
         parser.error("--games must be positive")
 
+    simulate = simulate_spatial_game if args.engine == "spatial" else simulate_game
     started_at = perf_counter()
     results = [
-        simulate_game(fictional_exhibition_inputs(args.seed + game_number))
+        simulate(fictional_exhibition_inputs(args.seed + game_number))
         for game_number in range(args.games)
     ]
     elapsed_seconds = perf_counter() - started_at

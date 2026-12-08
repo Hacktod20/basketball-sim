@@ -1,6 +1,6 @@
 # Basketball Sim — NBA-First Data and World-Time Plan
 
-**Status:** Product direction recorded; schedule and data details still require source verification
+**Status:** Product direction recorded; NBA source schema inspected, but data rights and ingestion remain unresolved
 **Related research:** [01 — Basketball knowledge, rules and simulation research](./01.md)
 **Related architecture:** [02 — World architecture](./02-world-architecture.md)
 
@@ -192,6 +192,43 @@ rights and terms with qualified counsel or obtain the necessary licences.
 If that review is not complete, the engine can be built with fictional player
 profiles and neutral display identities. The data schema should support real
 franchise/player mappings later without making them necessary for simulation.
+
+### Verified source audit (2026-12-08)
+
+The public catalog at `basketball-data.billmill.org/nba/nba.duckdb` was attached
+read-only to inspect its table schemas and `metadata` table; no player, game,
+or logo files were imported.
+
+| Source | Provenance and rights evidence | Result |
+|---|---|---|
+| `llimllib/nba_data` | Its README identifies `stats.nba.com` and ESPN as upstream sources. GitHub reports no repository license, and the repository has no root license file establishing rights to redistribute the underlying NBA/ESPN data. | Schema and coverage metadata inspected only; no records copied into Basketball Sim or PostgreSQL. |
+| `frertommy/team-logos` | GitHub reports no repository license or root license file. Its README says logos are current official crests sourced from ESPN and identifies them as trademarks of their owners. | No logos copied. |
+| `sportsdataverse/sdv-assets` | GitHub reports no repository license or root license file. Its README says marks belong to their owners and are archived for SportsDataverse's analytical use. | No logos copied. |
+
+The catalog's metadata, updated on 2026-12-08, reports the NBA stats views
+`player_seasons`, `player_season_stats`, `player_game_logs`, `game_events`,
+`game_rotations`, and `player_game_status` for season years 1997-2027 (31
+seasons); `injury_report` for 2019-2027; and `rosters_daily` for 2027 only.
+ESPN `player_box` and `player_details` are listed for 2019-2027. `players` is
+a derived identity table, rather than a season-partitioned dataset. Season
+years use the ending-year convention, so 2027 means 2026-27.
+
+The inspected schemas also expose material profile gaps: `players` contains an
+NBA ID, name, and first/last season, but no birth date; season stats contain
+age, height, weight, country, college, and draft fields; daily rosters contain
+jersey number, position, two-way status, and acquisition text, but are only
+available for 2027. Season stats use a traded player's last team for that
+season, so they are not a substitute for team-membership history. Box-score
+and play-by-play fields can inform performance tendencies, but do not directly
+measure speed, strength, vertical ability, or many tactical skills.
+
+Public availability and repository attribution do not establish permission to
+copy these databases or official marks. Therefore no real NBA rows or team
+logos have been integrated, and the current simulation still uses its
+generated player profiles. Ingestion should proceed only from a source or
+snapshot whose applicable reuse permission is established; derived ratings
+must remain clearly labeled as estimates with provenance, confidence, and a
+version.
 
 ## 8. First implementation sequence
 

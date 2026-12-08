@@ -1,18 +1,19 @@
 # Basketball Sim — Match Engine and Basketball State Model
 
-**Status:** Proposed engine specification  
+**Status:** Active engine direction
 **Purpose:** Define how a game becomes a coherent sequence of basketball events,
 not a score selected at tip-off and revealed afterward.
 
-**Current implementation boundary:** The Python prototype implements a
-deterministic, action-level exhibition using fictional profiles. It tracks
-fatigue and minutes, selects substitutions at possession boundaries, and lets
-fatigue influence player selection and shot/turnover probabilities. Shooting
-fouls update personal-foul totals and the sixth foul disqualifies a player,
-with an eligible bench replacement. These are prototype rules, not a complete
-NBA adjudication model. It also lacks live wall-clock pacing and calibrated
-player/team statistics. Its plausible-looking score output is not evidence
-of NBA accuracy.
+**Current implementation boundary:** The autonomous worker now uses
+`match-spatial-0.1.0`, a deterministic 2D kinematic model with fixed 100 ms
+internal steps. It moves player bodies on a 94 by 50 foot court and the ball
+through passes and shot flight; screens, drives, defender proximity, shot
+contests and rebound locations affect outcomes. The earlier
+`match-prototype-0.3.0` possession model remains available as a comparison.
+Both models still use generated development profiles and simplified rules.
+Neither is calibrated or validated as NBA-accurate, and the spatial model is
+not a complete biomechanics, collision, tactics, officiating or injury model.
+Real player data has not been imported.
 
 ## 1. Engine objective
 
@@ -39,24 +40,26 @@ Version every input that can change results:
 - Tactical profile version.
 - Random seed and generator implementation/version.
 
-## 2. Recommended first simulation fidelity
+## 2. Initial spatial simulation fidelity
 
-Use a **discrete-event, action-based simulation with abstract court regions**.
-Do not begin with pixel coordinates, animation physics, or continuous
-player-movement integration.
+The initial runtime model uses **2D court coordinates, fixed-step kinematics,
+and discrete basketball/rule events**. One simulation tick is 100 ms of game
+time; it integrates player position and velocity, resolves body overlap, and
+updates the ball. Tactical choices and adjudication happen at event/phase
+boundaries rather than forcing every world subsystem to run continuously.
 
-Represent regions sufficient to distinguish shot quality and rule context:
+The model uses its own small kinematic integrator instead of a rigid-body
+library. Players are controlled agents whose destinations and acceleration
+matter more than unconstrained physical objects. Simple body separation and
+screen obstruction are sufficient to test spacing, pursuit, pass lanes and
+contests; a general-purpose physics dependency is not justified until measured
+behavior requires it.
 
-- Backcourt / frontcourt.
-- At rim / restricted area / paint.
-- Midrange.
-- Corner three / wing three / top-of-arc three.
-- Sideline / baseline / inbound location when relevant.
-
-The model should only emit an action it actually represents. For example, if
-the engine represents a screen and a resulting drive/pass, the feed may say
-that. It must not claim to model footwork, precise spacing, or exact defender
-position that is absent from state.
+This is a deliberate stepping stone, not a claim that the current model
+captures NBA-quality footwork or tactics. The court is in feet and movement is
+authoritative simulation state, but movement control, ball flight, contact,
+and shot/rebound outcome models remain simplified. Add more fidelity only with
+measurable acceptance tests and versioned model changes.
 
 ### Decision/action hierarchy
 
@@ -382,3 +385,30 @@ must not silently mutate the inputs of a completed game.
 - The exact same immutable input and seed replay to the same event sequence and
   final state.
 - Every completed game passes score/stat/event reconciliation.
+
+## 12. Spatial engine progression
+
+The first spatial release has a versioned, JSON-restorable court state and
+fixed-step movement for all active players. It includes a pick-and-roll setup,
+drive, pressure-based pass choice, pass-lane interception, distance-based shot
+contest, and location-based rebound competition. The existing event store and
+worker checkpoint flow remain authoritative; old prototype snapshots continue
+to resume through their recorded engine version.
+
+The following are explicitly not complete and must not be inferred from the
+presence of spatial coordinates:
+
+- continuous tactical replanning, off-ball playbooks, switches and coordinated
+  help-defense logic;
+- ball spin, dribbling control, airborne player trajectories or calibrated
+  rigid-body collisions;
+- non-shooting foul classes, blocks, violations beyond the shot clock,
+  possession-arrow/jump-ball rules, timeouts, reviews, and full period/clock
+  edge cases;
+- injury risk, player-specific physical measurements, development, or sourced
+  player data;
+- calibrated NBA distributions or a statistically validated season.
+
+Each addition should introduce a state transition and focused tests, not only
+an event label. Calibration and lawful source-data selection remain separate
+workstreams.

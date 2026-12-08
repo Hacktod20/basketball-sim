@@ -26,8 +26,15 @@ class EventType(StrEnum):
     PERIOD_ENDED = "PERIOD_ENDED"
     POSSESSION_STARTED = "POSSESSION_STARTED"
     ACTION_CHOSEN = "ACTION_CHOSEN"
+    SCREEN_SET = "SCREEN_SET"
+    DRIVE_STARTED = "DRIVE_STARTED"
+    PLAYER_CONTACT = "PLAYER_CONTACT"
+    PASS_ATTEMPTED = "PASS_ATTEMPTED"
+    PASS_COMPLETED = "PASS_COMPLETED"
+    PASS_INTERCEPTED = "PASS_INTERCEPTED"
     TURNOVER = "TURNOVER"
     SHOT_ATTEMPTED = "SHOT_ATTEMPTED"
+    SHOT_CONTESTED = "SHOT_CONTESTED"
     SHOT_MADE = "SHOT_MADE"
     SHOT_MISSED = "SHOT_MISSED"
     FOUL_CALLED = "FOUL_CALLED"
@@ -219,6 +226,9 @@ class _MutableBoxScore:
 
 
 class _MatchRunner:
+    engine_version = ENGINE_VERSION
+    snapshot_schema_version = 3
+
     def __init__(self, inputs: MatchInputs) -> None:
         self.inputs = inputs
         self.rng = random.Random(inputs.seed)
@@ -368,7 +378,7 @@ class _MatchRunner:
             home_points=self.home_score,
             away_points=self.away_score,
             periods_played=self.period,
-            engine_version=ENGINE_VERSION,
+            engine_version=self.engine_version,
             ruleset_version=self.inputs.ruleset_version,
             events=tuple(self.events) if events is None else events,
             player_box_scores=self._box_scores(),
@@ -376,8 +386,8 @@ class _MatchRunner:
 
     def snapshot(self) -> dict[str, object]:
         state: dict[str, object] = {
-            "snapshot_schema_version": 3,
-            "engine_version": ENGINE_VERSION,
+            "snapshot_schema_version": self.snapshot_schema_version,
+            "engine_version": self.engine_version,
             "ruleset_version": self.inputs.ruleset_version,
             "match_id": self.inputs.match_id,
             "started": self.started,
@@ -418,7 +428,10 @@ class _MatchRunner:
         previous_engine = snapshot.get("engine_version") == "match-prototype-0.2.0"
         if snapshot_version == 2 and previous_engine:
             pass
-        elif snapshot_version != 3 or snapshot.get("engine_version") != ENGINE_VERSION:
+        elif (
+            snapshot_version != self.snapshot_schema_version
+            or snapshot.get("engine_version") != self.engine_version
+        ):
             raise ValueError("unsupported snapshot schema version")
         if snapshot.get("ruleset_version") != self.inputs.ruleset_version:
             raise ValueError("snapshot ruleset version does not match the inputs")

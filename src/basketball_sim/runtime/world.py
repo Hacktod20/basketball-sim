@@ -16,7 +16,9 @@ import psycopg
 
 from basketball_sim.data.fictional_seed import fictional_exhibition_inputs
 from basketball_sim.domain.match import (
-    ENGINE_VERSION,
+    ENGINE_VERSION as BASELINE_ENGINE_VERSION,
+)
+from basketball_sim.domain.match import (
     PROTOTYPE_RULESET,
     MatchEvent,
     MatchInputs,
@@ -25,6 +27,10 @@ from basketball_sim.domain.match import (
     PlayerBoxScore,
     PlayerProfile,
     TeamProfile,
+)
+from basketball_sim.domain.spatial import (
+    ENGINE_VERSION,
+    SpatialMatchSession,
 )
 from basketball_sim.league import nba_team_seed
 from basketball_sim.runtime.database import connect, database_url, migrate
@@ -440,7 +446,7 @@ def start_fixture(
 ) -> bool:
     """Start a due match and persist its first bounded possession."""
     inputs = _match_inputs(fixture_id, home_id, away_id)
-    session = MatchSession(inputs)
+    session = SpatialMatchSession(inputs)
     progress = session.advance(1)
     input_snapshot = {
         "seed": inputs.seed,
@@ -539,7 +545,14 @@ def advance_match(match_id: str, worker_id: str) -> bool:
             int(inputs_json["seed"]),
             ruleset_version=inputs_json["ruleset_version"],
         )
-        session = MatchSession(inputs, snapshot)
+        session: MatchSession
+        engine_version = inputs_json.get("engine_version", BASELINE_ENGINE_VERSION)
+        if engine_version == ENGINE_VERSION:
+            session = SpatialMatchSession(inputs, snapshot)
+        elif engine_version == BASELINE_ENGINE_VERSION:
+            session = MatchSession(inputs, snapshot)
+        else:
+            raise ValueError(f"unsupported match engine version: {engine_version}")
         progress = session.advance(1)
         _insert_events(cursor, match_id, progress.events)
         _upsert_player_box_scores(cursor, match_id, progress.player_box_scores)

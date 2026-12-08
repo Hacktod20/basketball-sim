@@ -17,13 +17,15 @@ player/team inputs, deterministic state transitions, and replayable events.
   rolling-week game limit.
 - Completed-result standings aggregation, without inventing unverified
   tiebreak rankings.
-- A deterministic, action-event-producing match-engine prototype using
-  fictional exhibition rosters, with fatigue-influenced player selection,
-  fatigue-driven substitutions, personal-foul tracking, foul-out substitutions,
-  and playing-time tracking. It is not yet a complete or calibrated NBA rules
-  engine.
-- A possession-stepped match session with a compact checkpoint including the
-  game clock, player box score state, event sequence and random-generator state.
+- A deterministic 2D kinematic match model used by autonomous workers. It
+  advances player positions and velocities in fixed 100 ms steps, with
+  ball-carrying, pick-and-roll setup, drives, passes, contests and spatial
+  rebounds. The previous possession prototype remains available for comparison.
+- Generated development rosters only; no real player records or licensed
+  statistics have been imported. Both match models still have simplified,
+  uncalibrated basketball rules and are not NBA-accurate.
+- JSON-checkpointed match sessions include spatial bodies, ball state, clocks,
+  player box scores, event sequence and random-generator state.
 - A PostgreSQL runtime package for world initialization, due-fixture scheduling,
   leased independent workers, committed event history and read-only observation.
 - Systemd unit templates for a separate coordinator, multiple match workers and
@@ -48,12 +50,15 @@ Configure its connection using `BASKETBALL_SIM_DATABASE_URL`; do not commit
 credentials. Read the [runtime setup and operator guide](docs/12-runtime-setup.md)
 before starting coordinator or workers.
 
-Run a deterministic fictional exhibition or a seeded batch:
+Run a deterministic generated-profile exhibition or a seeded batch. The spatial
+engine is the default; `--engine baseline` selects the previous possession
+prototype for comparison:
 
 ```bash
 python -m pip install -e '.[dev]'
 basketball-sim --seed 20261207
 basketball-sim --seed 20261207 --games 1000
+basketball-sim --seed 20261207 --engine baseline
 ```
 
 The engine domain is independent of its future PostgreSQL persistence,
