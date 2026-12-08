@@ -15,17 +15,17 @@ current state and keep the older document as historical context.
 
 | Item | Verified state |
 |---|---|
-| Last updated | 2026-12-08T23:38:43Z. Live host state was last read at 2026-12-08T23:21:37Z. |
-| Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). Deployed code baseline: `507e4cdfba2ae80cf3de75c922366b554c234a76`. |
-| Deployed code | Commit `507e4cdfba2ae80cf3de75c922366b554c234a76`, matching the pre-documentation `origin/main`. EC2 checkout was clean at this commit. |
-| Deployment status | Running and healthy at the last check: `/health`, `/ready`, `/api/world`, `/api/teams`, and `/api/players` returned HTTP 200. No live match was running. |
+| Last updated | 2026-12-08T23:57:58Z. Live clock, service, and database evidence was sampled through 2026-12-08T23:49:58Z. |
+| Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). |
+| Deployed code | Commit `507e4cdfba2ae80cf3de75c922366b554c234a76`; the live EC2 checkout was clean at this commit. Documentation commits do not alter the deployment. |
+| Deployment status | EC2 and status checks running/OK; SSM online. PostgreSQL, coordinator, worker@1, and API were active with zero systemd restarts at the audit. `/health` and `/ready` returned HTTP 200. |
 | Engine and ruleset | `match-spatial-0.3.0`; world ruleset label `nba-format-prototype-2026-27-v1`. This is a prototype, not a complete or rules-certified NBA engine. |
-| World | `fictional-nba-world-1`, season `fictional-nba-2026-27`; 30 teams, 526 current roster memberships, 1,230 generated fixtures, 1 finished match, 0 running matches at verification. The schedule and results are simulated, not official NBA data. |
+| World | `fictional-nba-world-1` is marked `running`; world clock was advancing with UTC. It has 1,230 scheduled regular-season fixtures, 0 active matches, and 1 finished validation exhibition (not a regular-season result). First regular-season tip-off: 2026-12-09 00:30 UTC. |
 | Infrastructure | AWS account `611491981409`, region `us-east-1`; EC2 `i-06cc16e0a6cdf58a6`, `t3a.medium`, Amazon Linux 2023.12.20261204. PostgreSQL and application processes run on this one host. |
 | Current runtime clock setting | `BASKETBALL_SIM_TIME_SCALE=60` in the active services. This is accelerated relative to the intended real-world-paced world; it is not broadcast-time accurate. |
-| Most recently completed task | Reconstructed and verified the project history, deployed host, NBA data inventory, calibration evidence, and runtime status; created this handoff and reconciled stale operator/status documentation. |
-| Outstanding work | Protect the PostgreSQL data with a verified off-host backup/restore procedure; improve held-out calibration gaps; test host restart with an active match in an isolated environment; establish rights for imported assets/data. |
-| Exact next action | Establish an encrypted off-host backup for PostgreSQL, restore it into a disposable database, and compare schema/version and row-count checks before using that copy for an active-match host-restart test. Do not use the production world for destructive recovery tests. |
+| Most recently completed task | Audited the live autonomous runtime, database schedule, single completed validation match, and recovery/concurrency limits without changing production. |
+| Outstanding work | Verify a regular-season fixture starts and completes unattended; record match `started_at`; build fair backlog handling and round/season progression; test active-match recovery in a disposable environment; establish encrypted backups. |
+| Exact next action | Observe fixture `9190724c8fa8e57cb36e0f1dacd667a3` at its natural 2026-12-09 00:30 UTC tip-off. Do not start it manually. Verify claim, first event, progression, final result, box score, standings, and fixture completion; if it does not start, inspect the worker/coordinator and DB before changing anything. |
 
 ### Quick operational access
 
@@ -174,6 +174,93 @@ verified on the host.
 | Competition | Regular-season standings update from completed simulated results. | NBA Cup, Play-In, playoff series, season completion, full tiebreakers, suspensions, and multi-world competition progression are not implemented. |
 | Operations | Systemd restarts services; live process/host state and one idle host reboot were checked. | No alerting/SLOs, central log setup, tested rollback, complete secrets-management review, or restore-tested backup policy. |
 
+### Live production status (2026-12-08 23:49:58 UTC)
+
+This is a read-only snapshot of the designated EC2 deployment. AWS reported the
+instance `i-06cc16e0a6cdf58a6` as running with both EC2 status checks `ok`;
+Systems Manager reported it online. The deployed checkout was clean on branch
+`main` at source commit `507e4cdfba2ae80cf3de75c922366b554c234a76`.
+
+At 23:47 UTC the PostgreSQL, coordinator, worker, and API systemd units were
+active; all showed `NRestarts=0`. PostgreSQL started at 22:56:55 UTC and the
+three application processes at 22:58:51 UTC. The live PIDs were coordinator
+3296, API 3297, and worker 3298. `/health` and `/ready` returned HTTP 200;
+`/ready` reported one fresh match-worker heartbeat. The SSM process snapshot
+showed zero logged-in shell users. The coordinator and worker are separate
+systemd processes from the API, and the API's GET routes read state rather
+than drive the simulation. The coordinator/worker journal query returned no
+entries for the preceding 20 minutes; successful loop progress is evidenced
+by database timestamps and heartbeats, not routine journal messages.
+
+The database clock was sampled twice:
+
+| Host observation | Persisted world time / `updated_at` | DB UTC | Coordinator heartbeat |
+|---|---|---|---|
+| 2026-12-08 23:47:41 UTC | 23:47:41.309247 UTC | 23:47:41.828972 UTC | 23:47:41.325520 UTC |
+| 2026-12-08 23:49:57 UTC | 23:49:57.625072 UTC | 23:49:58.107550 UTC | 23:49:57.634070 UTC |
+
+Across these observations, the world clock advanced 136.316 seconds in about
+136 seconds of wall time; the final world timestamp lagged DB time by about
+0.48 seconds. The worker heartbeat was also fresh at 23:49:55.828565 UTC.
+`BASKETBALL_SIM_TIME_SCALE=60` and the 120-second lease were confirmed from
+the active coordinator and worker process environments; the poll interval was
+unset and uses the code default of 0.5 seconds. Two older UUID-based heartbeat
+rows still say `running` but are more than a day old; they are stale records,
+not additional live processes. `/ready` counts only worker heartbeats newer
+than 10 seconds and reported one worker.
+
+#### Current fixtures and recent game
+
+The production database contained 1,230 generated `regular_season` fixtures,
+all `scheduled` and all later than `world_time`; zero were claimed, running,
+or overdue at the sample. Their tip-offs span 2026-12-09 00:30 UTC through
+2027-08-05 00:00 UTC. On the local 2026-12-09 calendar, the next three were:
+
+| Fixture ID | Matchup | Tip-off UTC | Status |
+|---|---|---|---|
+| `9190724c8fa8e57cb36e0f1dacd667a3` | MIA-BKN | 2026-12-09 00:30 | scheduled |
+| `43a8e643401127416c7b03a9f87456b6` | PHI-IND | 2026-12-09 01:00 | scheduled |
+| `5548d6e224d23f4e951328316b49b7a5` | NOP-WAS | 2026-12-09 01:30 | scheduled |
+
+At the 23:49:58 UTC observation, the first game was still about 40 minutes
+away. It had not been claimed, and there was no active match. Thus automatic
+regular-season tip-off was not yet observed live in production during this
+audit.
+
+The only finished fixture/match was
+`nba-roster-validation-2026-12-08`, season
+`runtime-validation-2026-27`, stage `validation_exhibition`; it is not a
+regular-season game. It was finished with BOS 106-LAL 98 in four periods.
+Its match row had 2,098 events; event sequences ran 1-2,098 and all 2,098
+event IDs were distinct. The final player-box-score points sum to 106 and 98;
+the validation-season standings record BOS 1-0 and LAL 0-1. The fixture and
+match both recorded completion at 2026-12-08 20:29:57.864878 UTC.
+
+That record is not proof of on-time automatic tip-off: its fixture tip-off is
+11:35:33.932567 UTC while its first event is 20:25:58.287322 UTC (about
+8 hours 50 minutes later), and its `matches.started_at` is NULL. The fixture
+schema also has no creation time, so the database cannot tell whether it was
+started late or deliberately inserted as an already-due validation fixture.
+The source `start_fixture` insert does not set `started_at`. Regular-season
+standings remained 0-0 for all 30 teams.
+
+#### Automation status
+
+| Capability | Implemented | Running in production at audit | Verified evidence |
+|---|---|---|---|
+| World clock | Yes | Yes | Two DB samples show 136.316 seconds of advancement; fresh coordinator heartbeat. |
+| Automatic fixture generation | Yes, one-time when the world has no fixtures | 1,230 rows persisted | Live DB schedule and clean deployed checkout. |
+| Future fixture scheduling | Yes, full generated regular season | All 1,230 remain scheduled | Live fixture IDs/tip-offs cover 2026-12-09 to 2027-08-05. |
+| Automatic tip-off | Yes in worker code | Worker active; no fixture due yet | Code path and worker heartbeat; a generated regular-season start is still unobserved live. |
+| Concurrent matches | Multiple workers can claim separate rows | One worker; zero active matches | Two concurrent matches were previously exercised only in a disposable test, not production. |
+| Autonomous match progression | Yes, per-possession worker loop | Worker is polling, currently idle | One validation exhibition completed; no regular-season match has started. |
+| Automatic match completion | Yes | No active match | Validation exhibition reached period 4 and `finished`; final result persisted. |
+| Automatic standings updates | Yes, in match-finalization transaction | Validation-season standings updated; regular-season standings 0-0 | Validation standings match its 106-98 result. |
+| Automatic next-round progression | No round/playoff progression exists | No | The generated season is preloaded; there is no round-completion or next-season state machine. |
+| Crash recovery | Lease/checkpoint recovery is implemented | Services are active; no active match to recover | Worker/coordinator restart tests and an idle-host reboot were previously verified; active-match host reboot was not. |
+| Catch-up after downtime | Partial: overdue fixtures remain claimable; no lost-time simulation or lag policy | Not exercised during this audit | Claim queries use database `now()`; no postponement/reschedule or bounded backlog handling. |
+| Continuous unattended operation | Independent systemd processes are implemented | Yes, since the current boot | World clock advanced with no frontend dependency; multi-day unattended operation is not yet demonstrated. |
+
 ## Runtime behavior and match engine
 
 ### World clock, scheduling, and workers
@@ -189,9 +276,24 @@ verified on the host.
   interval of 5 seconds. The active service environment confirms the 120-second
   lease and accelerated time scale; the poll interval is not explicitly set
   and therefore uses the code default.
+- World initialization creates the full 1,230-game generated regular season
+  only when the world has no fixtures, using a start date one day after
+  initialization and a 240-day window. These are preloaded calendar fixtures,
+  not rounds generated as the season progresses. No next-season, playoff, or
+  round-advancement state machine exists.
+- The calendar is generated from the world/season seed and an NBA-format
+  82-game opponent matrix. It limits daily and rolling-week games, then chooses
+  deterministic tip-off slots in the home venue's timezone (weekday evenings;
+  selected weekend afternoon/evening slots). It is not the official NBA
+  schedule and does not model official postponements, travel, or rescheduling.
 - Fixture and match claims use PostgreSQL row locks with `FOR UPDATE SKIP
   LOCKED`. A match has one persisted claim at a time; the database uniqueness
   constraints prevent a second match for the same fixture.
+- Fixture claims compare `tipoff_utc` with PostgreSQL `now()`, order by tip-off
+  and ID, and claim one fixture per worker-loop iteration. A worker checks for
+  due fixtures before advancing running matches. If many fixtures are overdue,
+  it can start them sequentially ahead of existing match steps; there is no
+  backlog cap, postponement, rescheduling, or fair-share policy.
 - A new fixture freezes player/team inputs, seed, engine version, and ruleset
   in `input_snapshot`. The match seed is a SHA-256-derived fixture/season value
   bounded to signed PostgreSQL `bigint`.
@@ -210,6 +312,12 @@ verified on the host.
   from its last persisted state. The code does not implement a fully specified
   wall-time catch-up policy, lag cap, event-time backfill, or operator-selected
   pause/replay mode.
+- Due fixtures are not skipped when late: they remain `scheduled` and an
+  available worker can claim them based on database wall time. The worker unit
+  requires PostgreSQL but not the coordinator, so it can process due fixtures
+  during coordinator downtime; the world clock and `/ready` coordinator
+  health would nevertheless be stale/degraded. On coordinator restart,
+  `world_time` is set to current UTC; elapsed downtime is not simulated.
 
 ### Match engine
 
@@ -729,7 +837,14 @@ for what is deployed and which sample setup instructions are safe/current.
 - More than two concurrent matches, sustained capacity, and active-match
   machine reboot recovery.
 - Production-wide score/stat/event consistency beyond the single finished
-  match and targeted reliability exercise.
+  validation exhibition and targeted reliability exercise.
+- A naturally due generated regular-season fixture starting and finishing
+  unattended in production; the next scheduled fixture had not reached its
+  tip-off at the last live sample.
+- The exact creation/start time of the finished validation exhibition:
+  `matches.started_at` is NULL and fixtures have no creation timestamp.
+- Multi-day unattended operation or the duration required to clear an overdue
+  fixture backlog.
 - Whether a formal release/build artifact or managed restore workflow exists;
   no such process was found in the repository/host paths reviewed.
 
@@ -769,3 +884,52 @@ for what is deployed and which sample setup instructions are safe/current.
   host reboot and 100-game capacity are unverified.
 - **Next action:** Establish and restore-test an encrypted off-host PostgreSQL
   backup in a disposable database before further disruptive recovery tests.
+
+### 2026-12-08 - Live world and autonomous runtime status audit
+
+- **Task:** Establish what the live world, scheduler, worker, fixtures, and
+  completed match are doing now; distinguish production evidence from code
+  paths and earlier disposable tests.
+- **Completion timestamp:** 2026-12-08T23:57:58Z; live DB/service samples were
+  taken through 23:49:58Z.
+- **Implementation:** Documentation-only update. Added the current EC2/runtime
+  snapshot, exact clock observations, fixture and match records, capability
+  status table, scheduling/backlog behavior, recovery boundaries, and next
+  action. No source code or production data was changed.
+- **Git status:** Branch `main`; live application checkout remains clean at
+  source commit `507e4cdfba2ae80cf3de75c922366b554c234a76`. This handoff
+  revision is at Git `HEAD`, pushed to `origin/main`; final verification
+  confirmed matching refs, zero ahead/behind, and a clean worktree. No code
+  was deployed.
+- **Infrastructure:** EC2 `i-06cc16e0a6cdf58a6` was running with both status
+  checks `ok`; SSM was online. PostgreSQL, world coordinator, worker@1, and
+  API were active with zero systemd restarts. All inspections used read-only
+  SSM commands and SELECT queries; no service was interrupted. The AWS MCP
+  client did not initialize, so AWS CLI/SSM was used. The AWS CLI caller
+  resolved to the account-root ARN; routine future operations should use a
+  least-privilege operator identity.
+- **Verification:** Two DB snapshots showed `world_time` advance from
+  23:47:41.309247Z to 23:49:57.625072Z, with fresh coordinator and worker
+  heartbeats. `/health` and `/ready` returned 200; `/ready` reported one
+  worker. PostgreSQL contained 1,230 scheduled, future regular-season
+  fixtures, zero active matches, and one finished validation exhibition.
+  The exhibition has 2,098 unique ordered events, a persisted 106-98 result,
+  matching box-score point totals, and corresponding validation-season
+  standings. Its `started_at` is NULL; it is not evidence of a regular-season
+  automatic tip-off.
+- **Outcome:** The world clock is alive and advancing independently; the
+  deployed runtime is currently waiting between scheduled games. The first
+  regular-season fixture is `9190724c8fa8e57cb36e0f1dacd667a3`
+  (MIA-BKN, 2026-12-09 00:30Z). Automatic production start/completion of a
+  generated regular-season game remains unverified. Only one worker is
+  deployed; the prior two-match concurrency check was disposable, not
+  production.
+- **Outstanding issues:** No round/postseason/next-season progression;
+  no postponement or backlog policy; due fixtures are prioritized ahead of
+  existing match steps; `matches.started_at` is never populated by the current
+  start path; no active-match host-reboot test or multi-day unattended run.
+- **Next action:** Observe the first fixture at its natural tip-off without
+  manual intervention. Verify it is claimed, starts, emits events, finishes,
+  updates box scores/standings, and marks its fixture finished. Then implement
+  and test lifecycle observability and fair due-work/backlog handling in a
+  disposable environment before enabling additional production workers.
