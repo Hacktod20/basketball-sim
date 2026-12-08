@@ -6,8 +6,8 @@ Requires=postgresql.service
 
 [Service]
 Type=simple
-User=basketball-sim
-Group=basketball-sim
+User=basketball_sim
+Group=basketball_sim
 WorkingDirectory=/opt/basketball-sim
 EnvironmentFile=/etc/basketball-sim/world.env
 Environment=BASKETBALL_SIM_PROCESS_ID=world-coordinator
