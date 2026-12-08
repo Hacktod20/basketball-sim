@@ -161,6 +161,23 @@ def _profile_for_team(team_id: str) -> TeamProfile:
 
 
 def initialize_world() -> None:
+    with psycopg.connect(database_url(), autocommit=True) as lock_connection:
+        with lock_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_lock(hashtextextended(%s,0))",
+                ("basketball-sim:world-initialization",),
+            )
+        try:
+            _initialize_world_locked()
+        finally:
+            with lock_connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_unlock(hashtextextended(%s,0))",
+                    ("basketball-sim:world-initialization",),
+                )
+
+
+def _initialize_world_locked() -> None:
     """Create the initial fictional NBA-format season once."""
     migrate()
     now = datetime.now(UTC)
@@ -352,11 +369,15 @@ def _team_from_snapshot(value: dict[str, Any]) -> TeamProfile:
     )
 
 
-def _match_inputs(fixture_id: str, home_id: str, away_id: str) -> MatchInputs:
-    seed = int.from_bytes(
-        hashlib.sha256(f"{fixture_id}:{SEASON_ID}".encode()).digest()[:8],
+def _match_seed(fixture_id: str, season_id: str = SEASON_ID) -> int:
+    return int.from_bytes(
+        hashlib.sha256(f"{fixture_id}:{season_id}".encode()).digest()[:8],
         "big",
-    )
+    ) & ((1 << 63) - 1)
+
+
+def _match_inputs(fixture_id: str, home_id: str, away_id: str) -> MatchInputs:
+    seed = _match_seed(fixture_id)
     return MatchInputs(
         fixture_id,
         _profile_for_team(home_id),
