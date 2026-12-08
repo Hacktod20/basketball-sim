@@ -43,6 +43,7 @@ PROCESS_ID = os.environ.get("BASKETBALL_SIM_PROCESS_ID", str(uuid.uuid4()))
 LEASE_SECONDS = int(os.environ.get("BASKETBALL_SIM_LEASE_SECONDS", "120"))
 POLL_SECONDS = float(os.environ.get("BASKETBALL_SIM_POLL_SECONDS", "0.5"))
 TIME_SCALE = float(os.environ.get("BASKETBALL_SIM_TIME_SCALE", "1"))
+HEARTBEAT_INTERVAL_SECONDS = 5.0
 _running = True
 
 
@@ -725,8 +726,13 @@ def worker_loop() -> None:
     install_signal_handlers()
     initialize_world()
     heartbeat("match-worker", "running", "worker started")
+    last_heartbeat = time.monotonic()
     try:
         while _running:
+            now = time.monotonic()
+            if now - last_heartbeat >= HEARTBEAT_INTERVAL_SECONDS:
+                heartbeat("match-worker", "running", "worker polling")
+                last_heartbeat = now
             fixtures = claim_due_fixtures(PROCESS_ID, limit=1)
             if fixtures:
                 fixture_id, home_id, away_id = fixtures[0]
