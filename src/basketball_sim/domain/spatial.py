@@ -19,7 +19,8 @@ from basketball_sim.domain.match import (
     _MatchRunner,
 )
 
-ENGINE_VERSION = "match-spatial-0.1.0"
+ENGINE_VERSION = "match-spatial-0.2.0"
+LEGACY_ENGINE_VERSION = "match-spatial-0.1.0"
 COURT_LENGTH_FEET = 94.0
 COURT_WIDTH_FEET = 50.0
 TICK_SECONDS = 0.1
@@ -65,7 +66,7 @@ class _Body:
 
 class _SpatialMatchRunner(_MatchRunner):
     engine_version = ENGINE_VERSION
-    snapshot_schema_version = 4
+    snapshot_schema_version = 5
 
     def __init__(self, inputs: MatchInputs, tuning: SpatialTuning) -> None:
         super().__init__(inputs)
@@ -101,6 +102,25 @@ class _SpatialMatchRunner(_MatchRunner):
         return state
 
     def restore(self, snapshot: dict[str, object]) -> None:
+        snapshot_version = snapshot.get("snapshot_schema_version")
+        if (
+            snapshot.get("engine_version") == LEGACY_ENGINE_VERSION
+            and snapshot_version in (3, 4)
+        ):
+            state = {key: value for key, value in snapshot.items() if key != "checksum"}
+            if snapshot.get("checksum") != _checksum(state):
+                raise ValueError("snapshot checksum is invalid")
+            migrated = dict(state)
+            migrated["snapshot_schema_version"] = self.snapshot_schema_version
+            migrated["engine_version"] = self.engine_version
+            court_state = migrated.get("court_state")
+            if not isinstance(court_state, dict):
+                raise ValueError("snapshot court state is invalid")
+            court_state = dict(court_state)
+            court_state.setdefault("tuning", asdict(SpatialTuning()))
+            migrated["court_state"] = court_state
+            migrated["checksum"] = _checksum(migrated)
+            snapshot = migrated
         super().restore(snapshot)
         court = snapshot.get("court_state")
         if not isinstance(court, dict):
@@ -366,7 +386,7 @@ class _SpatialMatchRunner(_MatchRunner):
                 contact_type="drive",
             )
             foul_chance = _clamp_probability(
-                0.12 + max(0, handler.rim_shooting - 50) * 0.0015
+                0.20 + max(0, handler.rim_shooting - 50) * 0.0015
             )
             if self.rng.random() < foul_chance:
                 shot_value = self._shot_value(handler, direction)
@@ -381,6 +401,44 @@ class _SpatialMatchRunner(_MatchRunner):
                 if next_team is not None:
                     return self._finish_possession(clock_before, offense, defense, next_team)
 
+        if not take_perimeter_shot:
+            defender_gap = _distance(
+                self.bodies[handler.id], self.bodies[primary_defender.id]
+            )
+            help_defenders = sum(
+                _distance(self.bodies[handler.id], self.bodies[player.id]) < 5.0
+                for player in self._active_players(defense)
+                if player.id != primary_defender.id
+            )
+            turnover_probability = _clamp_probability(
+                0.02
+                + max(0.0, 5.0 - defender_gap) * 0.012
+                + max(0, primary_defender.steal - handler.ball_handling) * 0.0008
+                + min(2, help_defenders) * 0.025
+                + self.player_fatigue[handler.id] * 0.0005
+            )
+            if self.rng.random() < turnover_probability:
+                self.player_stats[handler.id].turnovers += 1
+                self.ball_owner = primary_defender.id
+                self.emit(
+                    EventType.TURNOVER,
+                    team_id=offense_id,
+                    player_id=handler.id,
+                    turnover_type="lost_ball",
+                    forced_by=primary_defender.id,
+                    help_defenders=help_defenders,
+                    possession_id=possession_id,
+                )
+                self.emit(
+                    EventType.POSSESSION_ENDED,
+                    team_id=offense_id,
+                    possession_id=possession_id,
+                    reason="lost_ball",
+                )
+                return self._finish_possession(
+                    clock_before, offense, defense, defense_id
+                )
+
         passer_id: str | None = None
         defender_distance = _distance(
             self.bodies[handler.id], self.bodies[primary_defender.id]
@@ -389,8 +447,8 @@ class _SpatialMatchRunner(_MatchRunner):
         pass_probability = max(
             0.12,
             min(
-                0.65,
-                0.22
+                0.75,
+                0.40
                 + max(0.0, 4.0 - defender_distance) * 0.06
                 + (handler.passing - 50) * 0.002
                 + (handler.decision_making - 50) * 0.001,
@@ -905,8 +963,18 @@ class _SpatialMatchRunner(_MatchRunner):
                 rating = (
                     player.offensive_rebounding if is_offensive else player.defensive_rebounding
                 )
-                candidates.append((distance - rating * 0.015, player, is_offensive))
-        _, rebounder, is_offensive = min(candidates, key=lambda candidate: candidate[0])
+                box_out_advantage = 1.5 if not is_offensive else 0.0
+                candidates.append(
+                    (distance - rating * 0.025 - box_out_advantage, player, is_offensive)
+                )
+        best_score = min(candidate[0] for candidate in candidates)
+        weights = [
+            math.exp(-(score - best_score) / 2.0)
+            for score, _player, _is_offensive in candidates
+        ]
+        _, rebounder, is_offensive = self.rng.choices(
+            candidates, weights=weights, k=1
+        )[0]
         rebound_team = offense.id if is_offensive else defense.id
         self.player_stats[rebounder.id].rebounds += 1
         self.ball_x, self.ball_y = target_x, target_y

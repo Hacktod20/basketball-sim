@@ -1,3 +1,4 @@
+import hashlib
 import json
 from dataclasses import replace
 
@@ -73,6 +74,46 @@ def test_tuned_parameters_are_saved_and_replayed_from_snapshot():
 
     assert resumed.tuning == tuning
     assert resumed.advance() == expected_next
+
+
+def test_legacy_spatial_snapshots_migrate_without_losing_tuning():
+    inputs = fictional_exhibition_inputs(7919)
+    tuning = SpatialTuning(
+        shot_probability_offset=0.02,
+        three_point_tendency_multiplier=1.1,
+    )
+    session = SpatialMatchSession(inputs, tuning=tuning)
+    session.advance()
+    legacy = json.loads(json.dumps(session.snapshot()))
+    legacy["engine_version"] = "match-spatial-0.1.0"
+    legacy["snapshot_schema_version"] = 4
+    legacy.pop("checksum")
+    legacy["checksum"] = hashlib.sha256(
+        json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    expected_tuning = tuning
+
+    resumed = SpatialMatchSession(inputs, legacy)
+
+    assert resumed.tuning == expected_tuning
+    assert resumed.snapshot()["engine_version"] == ENGINE_VERSION
+    assert resumed.advance().event_sequence > 0
+
+    legacy = json.loads(json.dumps(session.snapshot()))
+    legacy["engine_version"] = "match-spatial-0.1.0"
+    legacy["snapshot_schema_version"] = 3
+    legacy_court = legacy["court_state"]
+    assert isinstance(legacy_court, dict)
+    legacy_court.pop("tuning")
+    legacy.pop("checksum")
+    legacy["checksum"] = hashlib.sha256(
+        json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    resumed = SpatialMatchSession(inputs, legacy)
+
+    assert resumed.tuning == SpatialTuning()
+    assert resumed.snapshot()["engine_version"] == ENGINE_VERSION
+    assert resumed.advance().event_sequence > 0
 
 
 def test_spatial_game_reconciles_points_and_preserves_spatial_event_context():

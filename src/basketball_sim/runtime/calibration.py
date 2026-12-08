@@ -23,6 +23,7 @@ from basketball_sim.domain.match import (
     TeamProfile,
 )
 from basketball_sim.domain.spatial import (
+    ENGINE_VERSION,
     SpatialTuning,
     simulate_spatial_game,
 )
@@ -33,17 +34,26 @@ VALIDATION_SEASONS = (2021, 2026)
 FIT_METRICS = (
     "points",
     "possessions",
+    "offensive_rating",
     "field_goal_attempts",
     "field_goal_pct",
+    "two_point_attempts",
+    "two_point_pct",
     "three_point_attempts",
     "three_point_pct",
     "free_throw_attempts",
+    "free_throw_pct",
     "turnovers",
+    "offensive_rebounds",
+    "defensive_rebounds",
     "rebounds",
     "assists",
+    "fouls",
     "player_points",
     "player_minutes",
     "player_usage",
+    "player_rebounds",
+    "player_assists",
 )
 
 
@@ -549,7 +559,7 @@ def run_calibration(
     ]
     fit_results: list[dict[str, Any]] = []
     for tuning in candidates:
-        values, behavior = _simulate(teams, training_seeds, tuning)
+        values, _ = _simulate(teams, training_seeds, tuning)
         score = _fit_score(values, training_metrics)
         fit_results.append({
             "parameters": asdict(tuning),
@@ -603,7 +613,7 @@ def run_calibration(
 
     return {
         "generated_at": datetime.now(UTC).isoformat(),
-        "engine_version": "match-spatial-0.1.0",
+        "engine_version": ENGINE_VERSION,
         "training_split": {
             "seasons": list(TRAIN_SEASONS),
             "historical_team_games": len(training_team_games),
