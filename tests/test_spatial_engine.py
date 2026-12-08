@@ -6,6 +6,7 @@ from basketball_sim.domain.match import EventType
 from basketball_sim.domain.spatial import (
     ENGINE_VERSION,
     SpatialMatchSession,
+    SpatialTuning,
     simulate_spatial_game,
 )
 
@@ -55,6 +56,23 @@ def test_max_speed_profiles_produce_resumable_court_snapshots():
         json.loads(json.dumps(session.snapshot())),
     )
     assert resumed.advance().event_sequence > 0
+
+
+def test_tuned_parameters_are_saved_and_replayed_from_snapshot():
+    inputs = fictional_exhibition_inputs(7919)
+    tuning = SpatialTuning(
+        shot_probability_offset=0.03,
+        three_point_tendency_multiplier=1.2,
+    )
+    session = SpatialMatchSession(inputs, tuning=tuning)
+    session.advance()
+    checkpoint = json.loads(json.dumps(session.snapshot()))
+    expected_next = session.advance()
+
+    resumed = SpatialMatchSession(inputs, checkpoint)
+
+    assert resumed.tuning == tuning
+    assert resumed.advance() == expected_next
 
 
 def test_spatial_game_reconciles_points_and_preserves_spatial_event_context():

@@ -20,16 +20,19 @@ player/team inputs, deterministic state transitions, and replayable events.
 - A deterministic 2D kinematic match model used by autonomous workers. It
   advances player positions and velocities in fixed 100 ms steps, with
   ball-carrying, pick-and-roll setup, drives, passes, contests and spatial
-  rebounds. The previous possession prototype remains available for comparison.
-- Generated development rosters only; no real player records or licensed
-  statistics have been imported. Both match models still have simplified,
-  uncalibrated basketball rules and are not NBA-accurate.
+  rebounds. A versioned calibration runner compares simulation distributions
+  with separate historical NBA training and validation periods; calibration
+  results are experiments, not evidence of NBA accuracy.
+- Imported NBA player identities, historical player-season and game-log data,
+  daily roster snapshots, combine measurements and local team-logo assets.
+  Runtime rosters use real NBA players and retain explicitly estimated
+  low-confidence profiles when observed statistics are unavailable.
 - JSON-checkpointed match sessions include spatial bodies, ball state, clocks,
   player box scores, event sequence and random-generator state.
 - A PostgreSQL runtime package for world initialization, due-fixture scheduling,
   leased independent workers, committed event history and read-only observation.
-- Systemd unit templates for a separate coordinator, multiple match workers and
-  a loopback-only observer API. They are templates, not evidence of deployment.
+- The deployed runtime uses separate coordinator, match-worker and observer API
+  systemd services.
 
 The detailed product, licensing, data, and deployment decisions are in
 [`docs/`](docs/README.md).
@@ -49,6 +52,19 @@ The authoritative runtime requires PostgreSQL. There is no SQLite fallback.
 Configure its connection using `BASKETBALL_SIM_DATABASE_URL`; do not commit
 credentials. Read the [runtime setup and operator guide](docs/12-runtime-setup.md)
 before starting coordinator or workers.
+
+Refresh derived profiles from the already imported database without contacting
+external data sources, or run the reproducible history calibration experiment:
+
+```bash
+basketball-sim-nba-profiles
+basketball-sim-calibrate --training-games-per-candidate 24 \
+  --validation-games 120 --output calibration-report.json
+```
+
+The calibration runner tunes only training-period samples and reports
+independent validation comparisons; it does not change deployed simulation
+defaults automatically.
 
 Run a deterministic generated-profile exhibition or a seeded batch. The spatial
 engine is the default; `--engine baseline` selects the previous possession

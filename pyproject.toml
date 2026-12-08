@@ -21,6 +21,8 @@ basketball-sim-world = "basketball_sim.runtime.world:coordinator_loop"
 basketball-sim-worker = "basketball_sim.runtime.world:worker_loop"
 basketball-sim-api = "basketball_sim.runtime.server:main"
 basketball-sim-nba-sync = "basketball_sim.runtime.nba_sync:synchronize_command"
+basketball-sim-nba-profiles = "basketball_sim.runtime.nba_sync:rederive_profiles_command"
+basketball-sim-calibrate = "basketball_sim.runtime.calibration:main"
 
 [project.optional-dependencies]
 dev = [

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from basketball_sim.domain.match import (
     EventType,
@@ -26,6 +26,33 @@ TICK_SECONDS = 0.1
 TICKS_PER_SECOND = 10
 PLAYER_RADIUS_FEET = 1.25
 MAX_PLAYER_SPEED_FEET_PER_SECOND = 11.0
+DEFAULT_SHOT_BASELINES = {
+    "at_rim": 0.60,
+    "midrange": 0.41,
+    "three_point": 0.35,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class SpatialTuning:
+    shot_probability_offset: float = 0.0
+    three_point_tendency_multiplier: float = 1.0
+
+    def __post_init__(self) -> None:
+        if (
+            not math.isfinite(self.shot_probability_offset)
+            or not -0.25 <= self.shot_probability_offset <= 0.25
+        ):
+            raise ValueError(
+                "shot_probability_offset must be finite and between -0.25 and 0.25"
+            )
+        if (
+            not math.isfinite(self.three_point_tendency_multiplier)
+            or not 0.25 <= self.three_point_tendency_multiplier <= 2.0
+        ):
+            raise ValueError(
+                "three_point_tendency_multiplier must be finite and between 0.25 and 2.0"
+            )
 
 
 @dataclass(slots=True)
@@ -40,8 +67,9 @@ class _SpatialMatchRunner(_MatchRunner):
     engine_version = ENGINE_VERSION
     snapshot_schema_version = 4
 
-    def __init__(self, inputs: MatchInputs) -> None:
+    def __init__(self, inputs: MatchInputs, tuning: SpatialTuning) -> None:
         super().__init__(inputs)
+        self.tuning = tuning
         self.bodies = {
             player_id: _Body(
                 x=47.0 + (index % 2) * 2.0,
@@ -67,6 +95,7 @@ class _SpatialMatchRunner(_MatchRunner):
             "ball_owner": self.ball_owner,
             "clock_tick_remainder": self.clock_tick_remainder,
             "shot_clock_ticks": self.shot_clock_ticks,
+            "tuning": asdict(self.tuning),
         }
         state["checksum"] = _checksum(state)
         return state
@@ -76,6 +105,9 @@ class _SpatialMatchRunner(_MatchRunner):
         court = snapshot.get("court_state")
         if not isinstance(court, dict):
             raise ValueError("snapshot court state is invalid")
+        snapshot_tuning = court.get("tuning")
+        if snapshot_tuning is not None and snapshot_tuning != asdict(self.tuning):
+            raise ValueError("snapshot spatial tuning does not match the session")
         players = court.get("players")
         if not isinstance(players, dict) or set(players) != set(self.players_by_id):
             raise ValueError("snapshot court player set does not match the inputs")
@@ -284,7 +316,7 @@ class _SpatialMatchRunner(_MatchRunner):
             handler_distance >= 23.75
             and defender_gap >= 3.5
             and self.rng.random()
-            < offense.three_point_tendency
+            < min(100, offense.three_point_tendency * self.tuning.three_point_tendency_multiplier)
             / 100
             * (0.5 + handler.three_point_shooting / 200)
         )
@@ -795,19 +827,23 @@ class _SpatialMatchRunner(_MatchRunner):
             "midrange": shooter.midrange_shooting,
             "three_point": shooter.three_point_shooting,
         }[zone]
-        baseline = {"at_rim": 0.60, "midrange": 0.41, "three_point": 0.35}[zone]
+        baseline = DEFAULT_SHOT_BASELINES[zone]
         contest = max(0.0, 6.0 - contest_distance) * 0.018
+        defensive_skill = {
+            "at_rim": defender.interior_defense,
+            "midrange": defender.defense,
+            "three_point": defender.perimeter_defense,
+        }[zone]
         return max(
             0.05,
             min(
                 0.90,
                 baseline
+                + self.tuning.shot_probability_offset
                 + (skill - 50) * 0.0035
                 - contest
-                - (defender.perimeter_defense if zone == "three_point"
-                   else defender.interior_defense if zone == "at_rim"
-                   else defender.defense - 50) * 0.0007
-                - (shooter.offensive_awareness - 50) * 0.0003
+                - (defensive_skill - 50) * 0.0007
+                + (shooter.offensive_awareness - 50) * 0.0003
                 - self.player_fatigue[shooter.id] * 0.0007,
             ),
         )
@@ -946,9 +982,19 @@ class SpatialMatchSession(MatchSession):
     """Checkpointable spatial match execution for autonomous world workers."""
 
     def __init__(
-        self, inputs: MatchInputs, snapshot: dict[str, object] | None = None
+        self,
+        inputs: MatchInputs,
+        snapshot: dict[str, object] | None = None,
+        *,
+        tuning: SpatialTuning | None = None,
     ) -> None:
-        self._runner = _SpatialMatchRunner(inputs)
+        if tuning is None and snapshot is not None:
+            court = snapshot.get("court_state")
+            snapshot_tuning = court.get("tuning") if isinstance(court, dict) else None
+            if isinstance(snapshot_tuning, dict):
+                tuning = SpatialTuning(**snapshot_tuning)
+        self.tuning = tuning or SpatialTuning()
+        self._runner = _SpatialMatchRunner(inputs, self.tuning)
         self._restored = snapshot is not None
         if snapshot is not None:
             self._runner.restore(snapshot)
@@ -967,8 +1013,12 @@ class SpatialMatchSession(MatchSession):
         return self._runner.result(events)
 
 
-def simulate_spatial_game(inputs: MatchInputs) -> MatchResult:
-    session = SpatialMatchSession(inputs)
+def simulate_spatial_game(
+    inputs: MatchInputs,
+    *,
+    tuning: SpatialTuning | None = None,
+) -> MatchResult:
+    session = SpatialMatchSession(inputs, tuning=tuning)
     while True:
         progress = session.advance()
         if progress.complete:

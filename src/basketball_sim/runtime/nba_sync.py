@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import io
 import json
@@ -26,7 +27,7 @@ COMBINE_URL = (
     "data/combine/anthro.csv"
 )
 SOURCE_UPDATED = "2026-12-08"
-PROFILE_VERSION = "nba-derived-profile-1.0.0"
+PROFILE_VERSION = "nba-derived-profile-1.1.0"
 SEASON = 2027
 NEUTRAL_PROFILE = {
     "rim_shooting": 50,
@@ -177,6 +178,346 @@ def _sync_run(cursor: psycopg.Cursor[Any], source: str) -> int:
     if row is None:
         raise RuntimeError("Could not create synchronization run")
     return int(row[0])
+
+
+def _write_player_profile(cursor: psycopg.Cursor[Any], row: tuple[Any, ...]) -> None:
+    (
+        player_id,
+        source_season,
+        raw_stats,
+        gp,
+        minutes,
+        height_wo,
+        height_w,
+        wingspan,
+        reach,
+        weight,
+        position,
+    ) = row
+    stats = raw_stats if isinstance(raw_stats, dict) else json.loads(raw_stats)
+    box = stats.get("boxscorelab") or {}
+    ts = _number(stats.get("ts_pct"))
+    fg2 = _number(stats.get("fg2_pct"))
+    fg3 = _number(stats.get("fg3_pct"))
+    ft = _number(stats.get("ft_pct"))
+    usg = _number(stats.get("usg_pct"))
+    ast_pct = _number(stats.get("ast_pct"))
+    ast_to = _number(stats.get("ast_to"))
+    tov_pct = _number(stats.get("tm_tov_pct"))
+    reb_pct = _number(stats.get("reb_pct"))
+    dreb_pct = _number(stats.get("dreb_pct"))
+    pct_stl = _number(stats.get("pct_stl"))
+    pct_blk = _number(stats.get("pct_blk"))
+    def_rating = _number(stats.get("def_rating"))
+
+    if box:
+        ts = _number(box.get("ts_pct")) if box.get("ts_pct") is not None else ts
+        fg2 = _number(box.get("two_point_pct")) or fg2
+        fg3 = _number(box.get("three_point_pct")) or fg3
+        ft = _number(box.get("free_throw_pct")) or ft
+        usg = _number(box.get("usage_rate")) or usg
+        ast_pct = _number(box.get("ast_pct")) or ast_pct
+        tov_pct = _number(box.get("tov_pct")) or tov_pct
+        reb_pct = _number(box.get("reb_pct")) or reb_pct
+
+    finishing = _clamp(
+        ((_number(stats.get("fg2_pct")) or 0) * 100) * 0.55
+        + ((_number(stats.get("ts_pct")) or 0) * 100) * 0.45
+    )
+    rim = finishing
+    mid = _clamp((fg2 or 0.50) * 100)
+    three = _clamp((fg3 or 0.35) * 100)
+    free_throw = _clamp((ft or 0.75) * 100)
+    ball_handling = _clamp(
+        50 + ((usg or 0.20) - 0.20) * 180 + ((ast_pct or 0.15) - 0.15) * 120
+    )
+    passing = _clamp(
+        50 + ((ast_pct or 0.15) - 0.15) * 220
+        - ((tov_pct or 0.12) - 0.12) * 90
+    )
+    offensive_rebound = _clamp(
+        50 + ((stats.get("oreb_pct") or 0) * 100 - 7) * 4
+    )
+    defensive_rebound = _clamp(
+        50 + ((dreb_pct or reb_pct or 0.12) * 100 - 12) * 3
+    )
+    steals = _clamp(50 + ((pct_stl or 0.015) * 100 - 1.5) * 15)
+    blocks = _clamp(50 + ((pct_blk or 0.015) * 100 - 1.5) * 15)
+    interior = _clamp(
+        50 + blocks * 0.25 + defensive_rebound * 0.25
+        - ((def_rating or 112) - 112) * 1.1
+    )
+    perimeter = _clamp(
+        50 + steals * 0.25 + ((def_rating or 112) - 112) * -0.9
+    )
+    defense = _clamp((interior + perimeter) / 2)
+
+    sample = int(gp or 0)
+    measured_weight = _number(weight)
+    measured_reach = _number(reach)
+    strength = (
+        _clamp(50 + (measured_weight - 210) * 0.35)
+        if measured_weight is not None else 50
+    )
+    speed = (
+        _clamp(72 + (measured_reach - 102) * 0.15
+               - (measured_weight - 210) * 0.08)
+        if measured_reach is not None and measured_weight is not None else 50
+    )
+    acceleration = (
+        _clamp(72 - (measured_weight - 210) * 0.05)
+        if measured_weight is not None else 50
+    )
+    stamina = _clamp(
+        55 + min(35, sample * 0.45)
+        + min(10, ((_number(minutes) or 0) / max(1, sample)) / 38 * 10)
+    )
+    profile = {
+        "rim_shooting": rim,
+        "midrange_shooting": mid,
+        "three_point_shooting": three,
+        "free_throw_shooting": free_throw,
+        "ball_handling": ball_handling,
+        "passing": passing,
+        "offensive_rebounding": offensive_rebound,
+        "defensive_rebounding": defensive_rebound,
+        "defense": defense,
+        "usage": _clamp((usg or 0.20) * 100),
+        "stamina": stamina,
+        "decision_making": _clamp(
+            50 + ((ast_to or 1.5) - 1.5) * 12
+            - ((tov_pct or 0.12) - 0.12) * 100
+        ),
+        "offensive_awareness": _clamp(50 + ((ts or 0.55) - 0.55) * 120),
+        "defensive_awareness": defense,
+        "perimeter_defense": perimeter,
+        "interior_defense": interior,
+        "steal": steals,
+        "shot_block": blocks,
+        "strength": strength,
+        "speed": speed,
+        "acceleration": acceleration,
+        "height_inches": _number(height_w or height_wo),
+        "weight_pounds": measured_weight,
+        "wingspan_inches": _number(wingspan),
+        "position": position,
+    }
+    sample_confidence = _clamp(min(95, 35 + sample * 2.0)) if sample else 0
+    rating_fields = (
+        "rim_shooting", "midrange_shooting", "three_point_shooting",
+        "free_throw_shooting", "ball_handling", "passing",
+        "offensive_rebounding", "defensive_rebounding", "defense",
+        "usage", "stamina", "decision_making", "offensive_awareness",
+        "defensive_awareness", "perimeter_defense", "interior_defense",
+        "steal", "shot_block",
+    )
+    rating_confidence = {
+        field: sample_confidence / 100 for field in rating_fields
+    }
+    physical_confidence = {
+        field: (
+            1.0
+            if profile[field] is not None
+            and field in ("height_inches", "weight_pounds", "wingspan_inches")
+            else sample_confidence / 200
+            if (
+                field in ("strength", "acceleration") and measured_weight is not None
+            ) or (
+                field == "speed"
+                and measured_weight is not None
+                and measured_reach is not None
+            )
+            else 0.0
+        )
+        for field in (
+            "height_inches", "weight_pounds", "wingspan_inches",
+            "strength", "speed", "acceleration",
+        )
+    }
+    source_statistics = {
+        field: stats.get(field)
+        for field in (
+            "poss", "pts", "fg2_pct", "fg3_pct", "ft_pct",
+            "usg_pct", "ast_pct", "ast_to", "tm_tov_pct",
+            "oreb_pct", "dreb_pct", "reb_pct", "pct_stl",
+            "pct_blk", "def_rating", "ts_pct",
+        )
+    }
+    if box:
+        source_statistics["boxscorelab"] = box
+    cursor.execute(
+        """
+        INSERT INTO nba_player_profiles(
+            player_id,profile,source,model_version,confidence,
+            sample_size,calculated_at
+        ) VALUES (%s,%s::jsonb,%s::jsonb,%s,%s,%s,now())
+        ON CONFLICT(player_id) DO UPDATE SET
+            profile=EXCLUDED.profile,source=EXCLUDED.source,
+            model_version=EXCLUDED.model_version,
+            confidence=EXCLUDED.confidence,
+            sample_size=EXCLUDED.sample_size,calculated_at=now()
+        """,
+        (
+            player_id,
+            json.dumps(profile),
+            json.dumps({
+                "nba_player_seasons": str(source_season),
+                "combine": bool(wingspan or weight or height_wo),
+                "boxscorelab": bool(box),
+                "formula_version": PROFILE_VERSION,
+                "source_statistics": source_statistics,
+                "rating_confidence": rating_confidence,
+                "physical_estimate_confidence": physical_confidence,
+                "sample_size_games": sample,
+                "calculated_at": datetime.now(UTC).isoformat(),
+                "estimates": {
+                    "rim_shooting": "proxied from two-point and true-shooting percentage",
+                    "midrange_shooting": "proxied from overall two-point percentage",
+                    "speed": (
+                        "estimated from combine standing reach and weight"
+                        if measured_weight is not None and measured_reach is not None
+                        else "neutral due to missing validated speed measurements"
+                    ),
+                    "acceleration": (
+                        "estimated from combine weight"
+                        if measured_weight is not None
+                        else (
+                            "neutral due to missing validated acceleration "
+                            "measurements"
+                        )
+                    ),
+                    "strength": (
+                        "estimated from combine weight"
+                        if measured_weight is not None
+                        else "neutral due to missing weight measurements"
+                    ),
+                },
+            }),
+            PROFILE_VERSION,
+            sample_confidence / 100,
+            sample,
+        ),
+    )
+
+
+def rederive_persisted_profiles(world_id: str, season_id: str) -> dict[str, int]:
+    """Rebuild profiles from already imported seasons without contacting sources."""
+    migrate()
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT DISTINCT ON (ps.player_id)
+                   ps.player_id,ps.season,ps.stats,ps.gp,ps.min,
+                   c.height_wo_shoes,c.height_w_shoes,c.wingspan,
+                   c.standing_reach,c.weight_pounds,c.position
+            FROM nba_player_seasons ps
+            LEFT JOIN LATERAL (
+                SELECT height_wo_shoes,height_w_shoes,wingspan,
+                       standing_reach,weight_pounds,position
+                FROM nba_combine_measurements cm
+                WHERE cm.player_id=ps.player_id
+                ORDER BY cm.combine_year DESC LIMIT 1
+            ) c ON TRUE
+            WHERE ps.season_type='regular_season'
+            ORDER BY ps.player_id,ps.season DESC
+            """
+        )
+        player_seasons = cursor.fetchall()
+        for row in player_seasons:
+            _write_player_profile(cursor, row)
+
+        cursor.execute(
+            """
+            SELECT p.id,p.display_name,p.profile,r.two_way,r.availability_status,
+                   n.profile
+            FROM players p
+            JOIN rosters r ON r.player_id=p.id
+            LEFT JOIN nba_player_profiles n ON n.player_id=p.id
+            WHERE r.world_id=%s AND r.season_id=%s
+            """,
+            (world_id, season_id),
+        )
+        runtime_players = cursor.fetchall()
+        for player_id, name, old_profile, two_way, availability, raw_profile in runtime_players:
+            if raw_profile is None:
+                continue
+            profile = raw_profile if isinstance(raw_profile, dict) else json.loads(raw_profile)
+            existing = old_profile if isinstance(old_profile, dict) else json.loads(old_profile)
+            profile.update({
+                "id": str(player_id),
+                "name": str(name),
+                "available": str(availability).casefold() not in {
+                    "out", "inactive", "suspended",
+                },
+                "two_way": bool(two_way),
+                "position": profile.get("position") or existing.get("position"),
+            })
+            cursor.execute(
+                "UPDATE players SET profile=%s::jsonb WHERE id=%s",
+                (json.dumps(profile), player_id),
+            )
+
+        cursor.execute(
+            """
+            SELECT DISTINCT team_id FROM rosters
+            WHERE world_id=%s AND season_id=%s ORDER BY team_id
+            """,
+            (world_id, season_id),
+        )
+        team_ids = [str(row[0]) for row in cursor.fetchall()]
+        for team_id in team_ids:
+            cursor.execute(
+                """
+                SELECT r.player_id,
+                       coalesce((p.profile->>$$usage$$)::integer,50),
+                       r.availability_status
+                FROM rosters r JOIN players p ON p.id=r.player_id
+                WHERE r.world_id=%s AND r.season_id=%s AND r.team_id=%s
+                ORDER BY r.roster_order
+                """,
+                (world_id, season_id, team_id),
+            )
+            roster = cursor.fetchall()
+            eligible = [
+                row for row in roster
+                if str(row[2]).casefold() not in {"out", "inactive", "suspended"}
+            ]
+            eligible.sort(key=lambda row: int(row[1]), reverse=True)
+            starters = {str(row[0]) for row in eligible[:5]}
+            if len(starters) < 5:
+                starters.update(str(row[0]) for row in roster if str(row[0]) not in starters)
+            cursor.execute(
+                """
+                UPDATE rosters SET starter=(player_id=ANY(%s))
+                WHERE world_id=%s AND season_id=%s AND team_id=%s
+                """,
+                (list(starters), world_id, season_id, team_id),
+            )
+
+        cursor.execute(
+            """
+            SELECT
+                (SELECT count(*) FROM nba_player_profiles),
+                (SELECT count(*) FROM rosters r
+                 JOIN nba_player_profiles p ON p.player_id=r.player_id
+                 WHERE r.world_id=%s AND r.season_id=%s),
+                (SELECT count(*) FROM rosters r
+                 JOIN nba_player_profiles p ON p.player_id=r.player_id
+                 WHERE r.world_id=%s AND r.season_id=%s AND p.sample_size>0)
+            """,
+            (world_id, season_id, world_id, season_id),
+        )
+        coverage = cursor.fetchone()
+        if coverage is None:
+            raise RuntimeError("Could not verify rederived profile coverage")
+    return {
+        "derived_profiles": int(coverage[0]),
+        "current_roster_profiles": int(coverage[1]),
+        "current_roster_profiles_with_observed_stats": int(coverage[2]),
+        "current_roster_profiles_without_observed_stats": (
+            int(coverage[1]) - int(coverage[2])
+        ),
+    }
 
 
 def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
@@ -807,7 +1148,8 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
             # Derive versioned, reproducible in-engine ratings.
             cursor.execute(
                 """
-                SELECT ps.player_id,ps.stats,ps.gp,ps.min,
+                SELECT DISTINCT ON (ps.player_id)
+                       ps.player_id,ps.season,ps.stats,ps.gp,ps.min,
                        c.height_wo_shoes,c.height_w_shoes,c.wingspan,
                        c.standing_reach,c.weight_pounds,c.position
                 FROM nba_player_seasons ps
@@ -818,7 +1160,8 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                     WHERE cm.player_id=ps.player_id
                     ORDER BY cm.combine_year DESC LIMIT 1
                 ) c ON TRUE
-                WHERE ps.season=2027 AND ps.season_type='regular_season'
+                WHERE ps.season_type='regular_season'
+                ORDER BY ps.player_id,ps.season DESC
                 """
             )
             profile_rows = cursor.fetchall()
@@ -826,6 +1169,7 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
             for profile_row in profile_rows:
                 (
                     player_id,
+                    source_season,
                     raw_stats,
                     gp,
                     minutes,
@@ -854,17 +1198,17 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
 
                 if box:
                     ts = _number(box.get("ts_pct")) if box.get("ts_pct") is not None else ts
-                    fg2 = _number(box.get("effective_fg_pct"))
-                    fg3 = _number(box.get("three_point_pct"))
-                    ft = _number(box.get("free_throw_pct"))
-                    usg = _number(box.get("usage_rate"))
-                    ast_pct = _number(box.get("ast_pct"))
-                    tov_pct = _number(box.get("tov_pct"))
-                    reb_pct = _number(box.get("reb_pct"))
-                    ast_to = _number(box.get("ast_pct"))
+                    fg2 = _number(box.get("two_point_pct")) or fg2
+                    fg3 = _number(box.get("three_point_pct")) or fg3
+                    ft = _number(box.get("free_throw_pct")) or ft
+                    usg = _number(box.get("usage_rate")) or usg
+                    ast_pct = _number(box.get("ast_pct")) or ast_pct
+                    tov_pct = _number(box.get("tov_pct")) or tov_pct
+                    reb_pct = _number(box.get("reb_pct")) or reb_pct
 
-                finishing = _clamp(((_number(stats.get("fg2_pct")) or 0) * 100) * 0.55
-                                   + ((_number(stats.get("ts_pct")) or 0) * 100) * 0.45)
+                finishing = _clamp(
+                    (fg2 or 0) * 100 * 0.55 + (ts or 0) * 100 * 0.45
+                )
                 rim = _clamp(finishing)
                 mid = _clamp((fg2 or 0.50) * 100)
                 three = _clamp((fg3 or 0.35) * 100)
@@ -873,7 +1217,9 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                                        + ((ast_pct or 0.15) - 0.15) * 120)
                 passing = _clamp(50 + ((ast_pct or 0.15) - 0.15) * 220
                                  - ((tov_pct or 0.12) - 0.12) * 90)
-                offensive_rebound = _clamp(50 + ((stats.get("oreb_pct") or 0) * 100 - 7) * 4)
+                offensive_rebound = _clamp(
+                    50 + ((_number(stats.get("oreb_pct")) or 0) * 100 - 7) * 4
+                )
                 defensive_rebound = _clamp(50 + ((dreb_pct or reb_pct or 0.12) * 100 - 12) * 3)
                 steals = _clamp(50 + ((pct_stl or 0.015) * 100 - 1.5) * 15)
                 blocks = _clamp(50 + ((pct_blk or 0.015) * 100 - 1.5) * 15)
@@ -883,10 +1229,22 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                 defense = _clamp((interior + perimeter) / 2)
 
                 sample = int(gp or 0)
-                strength = _clamp(50 + ((weight or 210) - 210) * 0.35)
-                speed = _clamp(72 + ((reach or 102) - 102) * 0.15
-                               - ((weight or 210) - 210) * 0.08)
-                acceleration = _clamp(72 - ((weight or 210) - 210) * 0.05)
+                measured_weight = _number(weight)
+                measured_reach = _number(reach)
+                strength = (
+                    _clamp(50 + (measured_weight - 210) * 0.35)
+                    if measured_weight is not None else 50
+                )
+                speed = (
+                    _clamp(72 + (measured_reach - 102) * 0.15
+                           - (measured_weight - 210) * 0.08)
+                    if measured_reach is not None and measured_weight is not None
+                    else 50
+                )
+                acceleration = (
+                    _clamp(72 - (measured_weight - 210) * 0.05)
+                    if measured_weight is not None else 50
+                )
                 stamina = _clamp(55 + min(35, sample * 0.45)
                                  + min(10, ((_number(minutes) or 0) / max(1, sample)) / 38 * 10))
 
@@ -918,7 +1276,9 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                     "wingspan_inches": _number(wingspan),
                     "position": position,
                 }
-                sample_confidence = _clamp(min(95, 35 + sample * 2.0))
+                sample_confidence = (
+                    _clamp(min(95, 35 + sample * 2.0)) if sample else 0
+                )
                 rating_fields = (
                     "rim_shooting", "midrange_shooting", "three_point_shooting",
                     "free_throw_shooting", "ball_handling", "passing",
@@ -932,9 +1292,19 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                 }
                 physical_confidence = {
                     field: (
-                        1.0 if profile[field] is not None
+                        1.0
+                        if profile[field] is not None
                         and field in ("height_inches", "weight_pounds", "wingspan_inches")
                         else sample_confidence / 200
+                        if (
+                            field in ("strength", "acceleration")
+                            and measured_weight is not None
+                        ) or (
+                            field == "speed"
+                            and measured_weight is not None
+                            and measured_reach is not None
+                        )
+                        else 0.0
                     )
                     for field in (
                         "height_inches", "weight_pounds", "wingspan_inches",
@@ -950,6 +1320,8 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                         "pct_blk", "def_rating", "ts_pct",
                     )
                 }
+                if box:
+                    source_statistics["boxscorelab"] = box
                 cursor.execute(
                     """
                     INSERT INTO nba_player_profiles(
@@ -966,7 +1338,7 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                         player_id,
                         json.dumps(profile),
                         json.dumps({
-                            "nba_player_seasons": "2027",
+                            "nba_player_seasons": str(source_season),
                             "combine": bool(wingspan or weight or height_wo),
                             "boxscorelab": bool(box),
                             "formula_version": PROFILE_VERSION,
@@ -976,10 +1348,31 @@ def synchronize_nba_data(world_id: str, season_id: str) -> dict[str, Any]:
                             "sample_size_games": sample,
                             "calculated_at": datetime.now(UTC).isoformat(),
                             "estimates": {
-                                "midrange_shooting": "proxied from overall two-point percentage",
-                                "speed": "estimated from combine standing reach and weight",
-                                "acceleration": "estimated from combine weight",
-                                "strength": "estimated from combine weight",
+                                "rim_shooting": (
+                                    "proxied from two-point and true-shooting percentage"
+                                ),
+                                "midrange_shooting": (
+                                    "proxied from overall two-point percentage"
+                                ),
+                                "speed": (
+                                    "estimated from combine standing reach and weight"
+                                    if measured_weight is not None
+                                    and measured_reach is not None
+                                    else "neutral due to missing validated speed measurements"
+                                ),
+                                "acceleration": (
+                                    "estimated from combine weight"
+                                    if measured_weight is not None
+                                    else (
+                                        "neutral due to missing validated "
+                                        "acceleration measurements"
+                                    )
+                                ),
+                                "strength": (
+                                    "estimated from combine weight"
+                                    if measured_weight is not None
+                                    else "neutral due to missing weight measurements"
+                                ),
                             },
                         }),
                         PROFILE_VERSION,
@@ -1287,4 +1680,14 @@ def synchronize_command() -> None:
     world_id = os.environ.get("BASKETBALL_SIM_WORLD_ID", "fictional-nba-world-1")
     season_id = os.environ.get("BASKETBALL_SIM_SEASON_ID", "fictional-nba-2026-27")
     result = synchronize_nba_data(world_id, season_id)
+    print(json.dumps(result, sort_keys=True))
+
+
+def rederive_profiles_command() -> None:
+    argparse.ArgumentParser(
+        description="Rebuild player profiles from imported NBA data."
+    ).parse_args()
+    world_id = os.environ.get("BASKETBALL_SIM_WORLD_ID", "fictional-nba-world-1")
+    season_id = os.environ.get("BASKETBALL_SIM_SEASON_ID", "fictional-nba-2026-27")
+    result = rederive_persisted_profiles(world_id, season_id)
     print(json.dumps(result, sort_keys=True))
