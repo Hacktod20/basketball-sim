@@ -15,7 +15,7 @@ current state and keep the older document as historical context.
 
 | Item | Verified state |
 |---|---|
-| Last updated | 2026-12-08T23:37:46Z. Live host state was last read at 2026-12-08T23:21:37Z. |
+| Last updated | 2026-12-08T23:38:43Z. Live host state was last read at 2026-12-08T23:21:37Z. |
 | Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). Deployed code baseline: `507e4cdfba2ae80cf3de75c922366b554c234a76`. |
 | Deployed code | Commit `507e4cdfba2ae80cf3de75c922366b554c234a76`, matching the pre-documentation `origin/main`. EC2 checkout was clean at this commit. |
 | Deployment status | Running and healthy at the last check: `/health`, `/ready`, `/api/world`, `/api/teams`, and `/api/players` returned HTTP 200. No live match was running. |
@@ -740,17 +740,18 @@ for what is deployed and which sample setup instructions are safe/current.
 - **Task:** Reconstruct the project, deployment, imported data, calibration,
   reliability tests, and outstanding work; create the permanent handoff
   document and commit/push it without changing production.
-- **Completion timestamp:** 2026-12-08T23:37:46Z; live host details were read
+- **Completion timestamp:** 2026-12-08T23:38:43Z; live host details were read
   through 23:21:37Z, and installed application dependency versions were
   checked at 23:34 UTC.
 - **Implementation:** Added this source-of-truth handoff and updated the
   documentation index, the historical status label, the NBA plan status, and
   the runtime operator guide. Source/runtime implementation was not changed.
 - **Git status:** Branch `main`; deployed implementation baseline
-  `507e4cdfba2ae80cf3de75c922366b554c234a76`; this documentation-only
-  revision is at Git `HEAD` and does not change deployed code. Confirm the
-  full handoff commit with `git rev-parse HEAD` and publication/sync with
-  `git status --porcelain` and `git rev-list --left-right --count HEAD...@{u}`.
+  `507e4cdfba2ae80cf3de75c922366b554c234a76`; the documentation-only
+  revision at Git `HEAD` was pushed to `origin/main`. Final verification
+  confirmed matching local/remote commit IDs, zero ahead/behind, and a clean
+  working tree. Use `git rev-parse HEAD` for the full handoff commit ID. No
+  application code was deployed.
 - **Infrastructure:** Read-only verification only. No service restart,
   infrastructure change, production data mutation, or secret read.
 - **Verification:** EC2/SSM checked current systemd services, API readiness,
