@@ -206,8 +206,45 @@ def _world(handler: RequestHandler) -> None:
         )
         row = cursor.fetchone()
         season_id = _current_season(cursor)
+        if season_id is None:
+            round_row = None
+            round_summary = None
+        else:
+            cursor.execute(
+                """
+                SELECT round_number,status,activated_at,completed_at,break_ends_at
+                FROM competition_rounds
+                WHERE world_id=%s AND season_id=%s
+                  AND status IN ('active','intermission')
+                ORDER BY round_number DESC
+                LIMIT 1
+                """,
+                (WORLD_ID, season_id),
+            )
+            round_row = cursor.fetchone()
+            cursor.execute(
+                """
+                SELECT count(*),
+                       max(round_number) FILTER (
+                           WHERE status IN ('completed','intermission')
+                       )
+                FROM competition_rounds
+                WHERE world_id=%s AND season_id=%s
+                """,
+                (WORLD_ID, season_id),
+            )
+            round_summary = cursor.fetchone()
     if row is None:
         raise ApiError(404, "world_not_found", "World is not initialized")
+    current_round = None
+    if round_row is not None:
+        current_round = {
+            "round_number": round_row[0],
+            "status": round_row[1],
+            "activated_at": round_row[2],
+            "completed_at": round_row[3],
+            "break_ends_at": round_row[4],
+        }
     handler.send_json(200, {
         "id": row[0],
         "status": row[1],
@@ -219,6 +256,11 @@ def _world(handler: RequestHandler) -> None:
         "cancelled_fixtures": row[7],
         "current_season_id": season_id,
         "competition_id": WORLD_ID,
+        "current_round": current_round,
+        "round_count": round_summary[0] if round_summary else 0,
+        "last_completed_round_number": (
+            round_summary[1] if round_summary else None
+        ),
         "api_version": "v1",
     })
 
@@ -307,6 +349,9 @@ def _fixture_filters(
     if stage:
         clauses.append(f"{alias}.stage=%s")
         params.append(stage)
+    if _one(query, "round_number"):
+        clauses.append(f"{alias}.round_number=%s")
+        params.append(_integer(query, "round_number", 0, 1, 1000))
     team_id = _one(query, "team_id")
     if team_id:
         clauses.append(f"(%s IN ({alias}.home_team_id,{alias}.away_team_id))")

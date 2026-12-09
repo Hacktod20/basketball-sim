@@ -5,12 +5,18 @@ from typing import Any
 
 import pytest
 
-from basketball_sim.runtime.api_v1 import _fixture_dto, handle_v1
+from basketball_sim.runtime.api_v1 import (
+    _fixture_dto,
+    _fixture_filters,
+    _world,
+    handle_v1,
+)
 from basketball_sim.runtime.event_stream import (
     WORLD_ID,
     ConnectionLimitError,
     EventHub,
     _public_event,
+    _world_activity_message,
 )
 
 
@@ -75,6 +81,69 @@ def test_fixture_response_includes_its_virtual_competition_round() -> None:
     assert fixture["round_number"] == 7
 
 
+def test_fixture_filters_support_virtual_rounds() -> None:
+    clauses, params = _fixture_filters({"round_number": ["3"]})
+
+    assert "f.round_number=%s" in clauses
+    assert 3 in params
+
+
+def test_world_response_includes_current_round_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    activated_at = datetime(2026, 12, 9, 14, 59, tzinfo=UTC)
+
+    class Cursor:
+        query = ""
+
+        def __enter__(self) -> Cursor:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def execute(self, query: str, params: tuple[object, ...]) -> None:
+            self.query = query
+
+        def fetchone(self) -> tuple[object, ...]:
+            if "FROM worlds" in self.query:
+                return (WORLD_ID, "running", activated_at, activated_at, 15, 1182, 34, 0)
+            if "SELECT season_id" in self.query:
+                return ("season-1",)
+            if "SELECT round_number,status,activated_at" in self.query:
+                return (3, "active", activated_at, None, None)
+            if "SELECT count(*)," in self.query:
+                return (82, 2)
+            raise AssertionError(f"Unexpected query: {self.query}")
+
+    class Connection:
+        def __enter__(self) -> Connection:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def cursor(self) -> Cursor:
+            return Cursor()
+
+    monkeypatch.setattr("basketball_sim.runtime.api_v1.connect", Connection)
+    handler = _Handler()
+
+    _world(handler)
+
+    assert handler.response is not None
+    status, payload = handler.response
+    assert status == 200
+    assert isinstance(payload, dict)
+    assert payload["current_round"] == {
+        "round_number": 3,
+        "status": "active",
+        "activated_at": activated_at,
+        "completed_at": None,
+        "break_ends_at": None,
+    }
+    assert payload["round_count"] == 82
+    assert payload["last_completed_round_number"] == 2
+
+
 def test_public_event_dto_omits_internal_spatial_and_possession_details() -> None:
     event = _public_event((
         3,
@@ -99,6 +168,25 @@ def test_public_event_dto_omits_internal_spatial_and_possession_details() -> Non
     assert event["event_id"] == "stable-event-id"
     assert event["sequence"] == 3
     assert event["details"] == {"zone": "three_point", "shot_value": 3}
+
+
+def test_world_activity_sse_message_exposes_match_id_at_the_top_level() -> None:
+    occurred_at = datetime(2026, 12, 9, tzinfo=UTC)
+
+    activity = _world_activity_message(
+        12,
+        "score.changed",
+        "match-1",
+        "event-1",
+        7,
+        occurred_at,
+        {"match_id": "match-1"},
+    )
+
+    assert activity["match_id"] == "match-1"
+    assert activity["event_id"] == "event-1"
+    assert activity["match_sequence"] == 7
+    assert activity["occurred_at"] == occurred_at.isoformat()
 
 
 def test_full_subscriber_queue_closes_slow_client_without_blocking_publisher() -> None:

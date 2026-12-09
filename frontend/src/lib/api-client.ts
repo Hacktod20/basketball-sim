@@ -55,7 +55,10 @@ export interface ApiResource<T> {
   reload: () => void;
 }
 
-export function useApiResource<T>(path: string | null): ApiResource<T> {
+export function useApiResource<T>(
+  path: string | null,
+  refreshIntervalMs?: number,
+): ApiResource<T> {
   const [state, setState] = useState<{
     path: string | null;
     data: T | undefined;
@@ -74,20 +77,44 @@ export function useApiResource<T>(path: string | null): ApiResource<T> {
     if (path === null) {
       return;
     }
+    let active = true;
+    let requestInFlight = false;
     const controller = new AbortController();
-    fetchApi<T>(path, controller.signal)
-      .then((data) => setState({ path, data, error: undefined, isLoading: false }))
-      .catch((cause: unknown) => {
-        if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setState({
-          path,
-          data: undefined,
-          error: cause instanceof Error ? cause.message : "API request failed",
-          isLoading: false,
+    const load = () => {
+      if (requestInFlight) return;
+      requestInFlight = true;
+      fetchApi<T>(path, controller.signal)
+        .then((data) => {
+          if (active) {
+            setState({ path, data, error: undefined, isLoading: false });
+          }
+        })
+        .catch((cause: unknown) => {
+          if (
+            !active ||
+            (cause instanceof DOMException && cause.name === "AbortError")
+          ) return;
+          setState((current) => ({
+            path,
+            data: current.path === path ? current.data : undefined,
+            error: cause instanceof Error ? cause.message : "API request failed",
+            isLoading: false,
+          }));
+        })
+        .finally(() => {
+          requestInFlight = false;
         });
-      });
-    return () => controller.abort();
-  }, [path, revision]);
+    };
+    load();
+    const intervalId = refreshIntervalMs && refreshIntervalMs > 0
+      ? window.setInterval(load, refreshIntervalMs)
+      : undefined;
+    return () => {
+      active = false;
+      controller.abort();
+      if (intervalId !== undefined) window.clearInterval(intervalId);
+    };
+  }, [path, refreshIntervalMs, revision]);
 
   const matchesPath = state.path === path;
   return {

@@ -57,33 +57,16 @@
   margin: 31px 0 8px 2px;
 }
 
-.competitionSelect {
-  position: relative;
-}
-
-.competitionSelect::after {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid var(--text-muted);
-  border-bottom: 1.5px solid var(--text-muted);
-  content: "";
-  pointer-events: none;
-  transform: translateY(-70%) rotate(45deg);
-}
-
-.competitionSelect select {
+.competitionName {
+  display: flex;
   width: 100%;
   min-height: 42px;
-  padding: 0 29px 0 11px;
-  appearance: none;
+  align-items: center;
+  padding: 0 11px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
-  cursor: pointer;
   font-size: 12px;
   font-weight: 600;
 }
@@ -206,14 +189,14 @@
     clip-path: inset(50%);
   }
 
-  .competitionSelect {
-    width: 112px;
-  }
-
-  .competitionSelect select {
+  .competitionName {
+    width: 140px;
     min-height: 34px;
-    padding: 0 25px 0 9px;
+    overflow: hidden;
+    padding: 0 9px;
     font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .navigation {

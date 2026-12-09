@@ -23,6 +23,7 @@ export interface PeriodScore {
 
 export interface Game {
   id: string;
+  roundNumber: number | null;
   tipoffAt: string;
   date: string;
   dateLabel: string;
@@ -81,12 +82,42 @@ export interface ApiFixtureDto {
     period: number | null;
     game_clock_remaining_seconds: number | null;
     event_sequence: number;
+    started_at?: string | null;
+    finished_at?: string | null;
     period_scores?: Array<{
       period: number;
       home_points: number;
       away_points: number;
     }>;
   };
+}
+
+export interface ApiWorldDto {
+  id: string;
+  status: string;
+  simulation_time: string;
+  active_matches: number;
+  scheduled_fixtures: number;
+  completed_matches: number;
+  current_season_id: string | null;
+  current_round: {
+    round_number: number;
+    status: "active" | "intermission";
+    activated_at: string | null;
+    completed_at: string | null;
+    break_ends_at: string | null;
+  } | null;
+  round_count: number;
+  last_completed_round_number: number | null;
+}
+
+export interface ApiCompetitionDto {
+  id: string;
+  name: string;
+  model: string;
+  season_count: number;
+  first_scheduled_at: string | null;
+  last_scheduled_at: string | null;
 }
 
 export interface ApiStandingsEntry {
@@ -352,6 +383,7 @@ export function mapApiFixture(
     logoPath: fixture.away_team.logo_path,
   };
   const status = gameStatus(fixture.match?.status ?? fixture.status);
+  const roundNumber = fixture.round_number;
   const formattedDate = new Intl.DateTimeFormat("en-US", {
     month: "numeric",
     day: "numeric",
@@ -371,10 +403,11 @@ export function mapApiFixture(
     }));
   return {
     id: fixture.match?.id ?? fixture.id,
+    roundNumber,
     tipoffAt: fixture.tipoff_at,
-    date: dateKeyInTimeZone(tipoff, timeZone),
-    dateLabel: formattedDate,
-    tipoff: tipoffLabel,
+    date: roundNumber === null ? dateKeyInTimeZone(tipoff, timeZone) : `round-${roundNumber}`,
+    dateLabel: roundNumber === null ? formattedDate : `Round ${roundNumber}`,
+    tipoff: roundNumber === null ? tipoffLabel : `Round ${roundNumber}`,
     status,
     homeTeamId: homeTeam.id,
     awayTeamId: awayTeam.id,

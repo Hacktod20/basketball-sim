@@ -1,21 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { FixtureList } from "@/components/fixture-list";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { ScheduleToolbar, type ScheduleFilter } from "@/components/schedule-toolbar";
 import { useApiResource, type ApiPage } from "@/lib/api-client";
 import {
-  dateFromDateKey,
-  dateKeyInTimeZone,
-  earliestSeasonDate,
   mapApiFixture,
   type ApiFixtureDto,
-  type ApiSeasonDto,
+  type ApiWorldDto,
   type GameStatus,
 } from "@/lib/basketball-data";
-import { useUserTimeZone } from "@/lib/use-user-time-zone";
 
 import styles from "@/components/fixture-list-layout.module.css";
 
@@ -26,52 +22,46 @@ const statusForFilter: Record<Exclude<ScheduleFilter, "All">, GameStatus> = {
 };
 
 export function ScheduleScreen() {
-  const timeZone = useUserTimeZone();
   const [activeFilter, setActiveFilter] = useState<ScheduleFilter>("All");
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
-  const seasonsResource = useApiResource<ApiPage<ApiSeasonDto>>("/seasons");
-  const minimumDate = useMemo(
-    () => earliestSeasonDate(seasonsResource.data?.data ?? [], timeZone),
-    [seasonsResource.data, timeZone],
-  );
-  const minimumDateKey = minimumDate
-    ? dateKeyInTimeZone(minimumDate, timeZone)
-    : undefined;
-  const requestedDateKey = dateKeyInTimeZone(selectedDate, timeZone);
-  const selectedDateKey =
-    minimumDateKey && requestedDateKey < minimumDateKey
-      ? minimumDateKey
-      : requestedDateKey;
-  const displayedDate =
-    selectedDateKey === requestedDateKey
-      ? selectedDate
-      : dateFromDateKey(selectedDateKey, timeZone);
-  const resource = useApiResource<ApiPage<ApiFixtureDto>>(
-    `/fixtures?date=${selectedDateKey}&timezone=${encodeURIComponent(timeZone)}&limit=100`,
-  );
-  const games = resource.data?.data.map((fixture) => mapApiFixture(fixture, timeZone)) ?? [];
+  const [requestedRound, setRequestedRound] = useState<number | null>(null);
+  const worldResource = useApiResource<ApiWorldDto>("/world", 3000);
+  const roundCount = Math.max(1, worldResource.data?.round_count ?? 1);
+  const selectedRound =
+    requestedRound ??
+    worldResource.data?.current_round?.round_number ??
+    worldResource.data?.last_completed_round_number ??
+    1;
+  const fixturesPath = worldResource.data?.current_season_id
+    ? `/fixtures?season_id=${encodeURIComponent(worldResource.data.current_season_id)}&round_number=${selectedRound}&limit=100`
+    : null;
+  const resource = useApiResource<ApiPage<ApiFixtureDto>>(fixturesPath, 3000);
+  const games = resource.data?.data.map((fixture) => mapApiFixture(fixture)) ?? [];
 
   const visibleGames = games.filter(
-    (game) =>
-      game.date === selectedDateKey &&
-      (activeFilter === "All" || game.status === statusForFilter[activeFilter]),
+    (game) => activeFilter === "All" || game.status === statusForFilter[activeFilter],
   );
 
-  if (resource.isLoading) return <ScreenSkeleton variant="schedule" />;
+  if (worldResource.isLoading || resource.isLoading) {
+    return <ScreenSkeleton variant="schedule" />;
+  }
 
   return (
     <section className={styles.fixtureSurface} aria-label="Schedule">
       <ScheduleToolbar
         activeFilter={activeFilter}
-        selectedDate={displayedDate}
-        timeZone={timeZone}
-        minimumDate={minimumDate}
+        selectedRound={selectedRound}
+        roundCount={roundCount}
         onFilterChange={setActiveFilter}
-        onDateChange={setSelectedDate}
+        onRoundChange={setRequestedRound}
       />
-      {seasonsResource.error && (
+      {worldResource.error && (
         <p role="alert">
-          Could not load the available date range: {seasonsResource.error}
+          World status unavailable: {worldResource.error}
+        </p>
+      )}
+      {!worldResource.data?.current_season_id && !worldResource.error && (
+        <p role="status">
+          Schedule will appear when the world has an active season.
         </p>
       )}
       <div className={styles.fixtureList}>
@@ -79,15 +69,13 @@ export function ScheduleScreen() {
           games={visibleGames}
           emptyTitle={resource.error
             ? "Schedule could not be loaded"
-            : games.length === 0
-                ? "No games available yet"
-                : "No games for this date"}
+            : games.length === 0 ? "No games available yet" : "No games in this round"}
           emptyMessage={
             resource.error
               ? resource.error
               : games.length === 0
               ? "Scheduled and live games will appear here when available."
-              : "Try another date or filter."
+              : "Choose another virtual round or filter."
           }
           groupByDate={false}
         />

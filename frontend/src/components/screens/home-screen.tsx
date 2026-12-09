@@ -1,7 +1,5 @@
 "use client";
 
-import ArrowBackIosNewRounded from "@mui/icons-material/ArrowBackIosNewRounded";
-import ArrowForwardIosRounded from "@mui/icons-material/ArrowForwardIosRounded";
 import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
 import Image from "next/image";
 import Link from "next/link";
@@ -9,33 +7,21 @@ import { useEffect, useMemo, useState } from "react";
 
 import { GameCard } from "@/components/game-card";
 import { PageHeading } from "@/components/page-heading";
+import { RoundSelector } from "@/components/round-selector";
 import { ScreenSkeleton, SectionSkeleton } from "@/components/screen-skeleton";
 import { TeamMark } from "@/components/team-mark";
 import { apiUrl, useApiResource, type ApiPage } from "@/lib/api-client";
 import {
-  addDateKeyDays,
-  dateFromDateKey,
-  dateKeyInTimeZone,
   mapApiFixture,
   mapApiStandings,
   type ApiFixtureDto,
-  type ApiSeasonDto,
   type ApiStandingsResponse,
+  type ApiWorldDto,
   type GameStatus,
   type Team,
-  earliestSeasonDate,
 } from "@/lib/basketball-data";
-import { useUserTimeZone } from "@/lib/use-user-time-zone";
 
 import styles from "./home-screen.module.css";
-
-interface WorldStatus {
-  status: string;
-  simulation_time: string;
-  active_matches: number;
-  scheduled_fixtures: number;
-  completed_matches: number;
-}
 
 interface WorldActivity {
   id: number;
@@ -59,20 +45,6 @@ const filters: Array<{ value: GameStatus | "all"; label: string }> = [
   { value: "scheduled", label: "Upcoming" },
   { value: "final", label: "Final" },
 ];
-
-function dateLabel(dateValue: string, timeZone: string) {
-  const date = dateFromDateKey(dateValue, timeZone);
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    timeZone,
-  }).format(date);
-}
-
-function moveDate(dateValue: string, days: number) {
-  return addDateKeyDays(dateValue, days);
-}
 
 function worldStatusLabel(status: string) {
   const labels: Record<string, string> = {
@@ -103,30 +75,22 @@ function activityLabel(activity: WorldActivity) {
 }
 
 export function HomeScreen() {
-  const timeZone = useUserTimeZone();
-  const [requestedDate, setRequestedDate] = useState<string | null>(null);
+  const [requestedRound, setRequestedRound] = useState<number | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<GameStatus | "all">("all");
   const standingsResource = useApiResource<ApiStandingsResponse>("/standings");
-  const seasonsResource = useApiResource<ApiPage<ApiSeasonDto>>("/seasons");
-  const minimumDate = useMemo(
-    () => earliestSeasonDate(seasonsResource.data?.data ?? [], timeZone),
-    [seasonsResource.data, timeZone],
-  );
-  const minimumDateKey = minimumDate
-    ? dateKeyInTimeZone(minimumDate, timeZone)
-    : undefined;
-  const requestedDateKey =
-    requestedDate ?? dateKeyInTimeZone(new Date(), timeZone);
-  const selectedDate =
-    minimumDateKey && requestedDateKey < minimumDateKey
-      ? minimumDateKey
-      : requestedDateKey;
-  const dateQuery = `date=${selectedDate}&timezone=${encodeURIComponent(timeZone)}&limit=100`;
-  const gamesResource = useApiResource<ApiPage<ApiFixtureDto>>(`/fixtures?${dateQuery}`);
-  const upcomingResource = useApiResource<ApiPage<ApiFixtureDto>>(
-    `/fixtures?status=scheduled&from=${selectedDate}&timezone=${encodeURIComponent(timeZone)}&limit=3`,
-  );
-  const worldResource = useApiResource<WorldStatus>("/world");
+  const worldResource = useApiResource<ApiWorldDto>("/world", 3000);
+  const roundCount = Math.max(1, worldResource.data?.round_count ?? 1);
+  const selectedRound =
+    requestedRound ??
+    worldResource.data?.current_round?.round_number ??
+    worldResource.data?.last_completed_round_number ??
+    1;
+  const gamesPath = worldResource.data?.current_season_id
+    ? `/fixtures?season_id=${encodeURIComponent(worldResource.data.current_season_id)}&round_number=${selectedRound}&limit=100`
+    : null;
+  const gamesResource = useApiResource<ApiPage<ApiFixtureDto>>(gamesPath, 3000);
+  const reloadGames = gamesResource.reload;
+  const reloadWorld = worldResource.reload;
   const activityResource = useApiResource<WorldActivityResponse>("/world/activity?limit=10");
   const [streamedActivity, setStreamedActivity] = useState<WorldActivity[]>([]);
   const [isActivityStreamLive, setIsActivityStreamLive] = useState(false);
@@ -144,61 +108,36 @@ export function HomeScreen() {
     const source = new EventSource(
       apiUrl(`/world/stream?after=${activityResource.data.stream_cursor}`),
     );
+    let refreshTimer: number | undefined;
     source.onopen = () => setIsActivityStreamLive(true);
     source.onerror = () => setIsActivityStreamLive(false);
     source.addEventListener("world_activity", (event) => {
       const message = JSON.parse((event as MessageEvent<string>).data) as WorldActivity;
       setStreamedActivity((items) => [...items, message].slice(-20));
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        reloadWorld();
+        reloadGames();
+      }, 250);
     });
-    return () => source.close();
-  }, [activityResource.data]);
+    return () => {
+      source.close();
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+    };
+  }, [activityResource.data, reloadGames, reloadWorld]);
 
-  const dates = useMemo(
-    () => {
-      const startDate = moveDate(selectedDate, -2);
-      const firstDate =
-        minimumDateKey && startDate < minimumDateKey
-          ? minimumDateKey
-          : startDate;
-      return Array.from({ length: 5 }, (_, index) => {
-        const value = moveDate(firstDate, index);
-        const date = dateFromDateKey(value, timeZone);
-        return {
-          value,
-          weekday: new Intl.DateTimeFormat("en-US", {
-            weekday: "short",
-            timeZone,
-          })
-            .format(date)
-            .toUpperCase(),
-          day: new Intl.DateTimeFormat("en-US", {
-            day: "2-digit",
-            timeZone,
-          }).format(date),
-        };
-      });
-    },
-    [minimumDateKey, selectedDate, timeZone],
-  );
   const dayGames = useMemo(
     () =>
-      gamesResource.data?.data.map((fixture) => mapApiFixture(fixture, timeZone)) ?? [],
-    [gamesResource.data, timeZone],
+      gamesResource.data?.data.map((fixture) => mapApiFixture(fixture)) ?? [],
+    [gamesResource.data],
   );
   const filteredGames =
     selectedFilter === "all"
       ? dayGames
       : dayGames.filter((game) => game.status === selectedFilter);
-  const activeDateIndex = dates.findIndex((date) => date.value === selectedDate);
-  const nextGames =
-    upcomingResource.data?.data.map((fixture) => mapApiFixture(fixture, timeZone)) ?? [];
-  const localTimeZoneLabel =
-    new Intl.DateTimeFormat("en", {
-      timeZone,
-      timeZoneName: "short",
-    })
-      .formatToParts(new Date())
-      .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
+  const nextGames = dayGames
+    .filter((game) => game.status !== "final")
+    .slice(0, 3);
   const leaders: Team[] = (standingsResource.data?.data ?? [])
     .map(mapApiStandings)
     .sort(
@@ -209,7 +148,9 @@ export function HomeScreen() {
     )
     .slice(0, 3);
 
-  if (gamesResource.isLoading) return <ScreenSkeleton variant="games" />;
+  if (worldResource.isLoading || gamesResource.isLoading) {
+    return <ScreenSkeleton variant="games" />;
+  }
 
   return (
     <>
@@ -217,64 +158,19 @@ export function HomeScreen() {
       {worldResource.data && (
         <p className={styles.worldSummary}>
           World {worldStatusLabel(worldResource.data.status)} · {worldResource.data.active_matches} live
+          {" · "}Round {worldResource.data.current_round?.round_number ??
+            worldResource.data.last_completed_round_number ?? "—"} of {roundCount}
           {" · "}{worldResource.data.scheduled_fixtures} scheduled
         </p>
       )}
       {worldResource.error && (
         <p role="alert" className={styles.dataError}>World status unavailable: {worldResource.error}</p>
       )}
-      {seasonsResource.error && (
-        <p role="alert" className={styles.dataError}>
-          Could not load the available date range: {seasonsResource.error}
-        </p>
-      )}
-      <section className={styles.datePanel} aria-label="Choose game date">
-        <div className={styles.dateHeading}>
-          <div className={styles.dateTitle}>
-            <Image src="/icon/calender.png" alt="" width={17} height={17} />
-            <span>{dateLabel(selectedDate, timeZone)}</span>
-          </div>
-          <span className={styles.dateHint}>{localTimeZoneLabel}</span>
-        </div>
-        <div className={styles.dateStrip}>
-          <button
-            className={styles.dateArrow}
-            type="button"
-            aria-label="Previous date"
-            disabled={minimumDateKey !== undefined && selectedDate <= minimumDateKey}
-            onClick={() => setRequestedDate(moveDate(selectedDate, -1))}
-          >
-            <ArrowBackIosNewRounded aria-hidden="true" />
-          </button>
-          <div className={styles.dateOptions}>
-            {dates.map((date) => (
-              <button
-                className={`${styles.dateOption} ${selectedDate === date.value ? styles.dateOptionActive : ""}`}
-                key={date.value}
-                type="button"
-                aria-pressed={selectedDate === date.value}
-                onClick={() => setRequestedDate(date.value)}
-              >
-                <span>{date.weekday}</span>
-                <strong>{date.day}</strong>
-              </button>
-            ))}
-            <span
-              className={styles.dateUnderline}
-              style={{ left: `${10 + activeDateIndex * 20}%` }}
-              aria-hidden="true"
-            />
-          </div>
-          <button
-            className={styles.dateArrow}
-            type="button"
-            aria-label="Next date"
-            onClick={() => setRequestedDate(moveDate(selectedDate, 1))}
-          >
-            <ArrowForwardIosRounded aria-hidden="true" />
-          </button>
-        </div>
-      </section>
+      <RoundSelector
+        round={selectedRound}
+        roundCount={roundCount}
+        onRoundChange={setRequestedRound}
+      />
 
       <div className={styles.filterRow} role="group" aria-label="Filter games">
         {filters.map((filter) => (
@@ -296,11 +192,16 @@ export function HomeScreen() {
       </div>
 
       <div className={styles.contentGrid}>
-        <section className={styles.gameList} aria-label="Games for selected date">
+        <section className={styles.gameList} aria-label={`Games for round ${selectedRound}`}>
           {gamesResource.error ? (
             <div className={styles.emptyState} role="alert">
               <h2>Games could not be loaded</h2>
               <p>{gamesResource.error}</p>
+            </div>
+          ) : !worldResource.data?.current_season_id ? (
+            <div className={styles.emptyState} role={worldResource.error ? "alert" : undefined}>
+              <h2>{worldResource.error ? "World status unavailable" : "Season not available"}</h2>
+              <p>{worldResource.error ?? "Fixtures will appear when the world has an active season."}</p>
             </div>
           ) : filteredGames.length > 0 ? (
             <div className={styles.cardList}>
@@ -316,12 +217,12 @@ export function HomeScreen() {
               <h2>
                 {!gamesResource.data?.data.length
                   ? "No games available yet"
-                  : `No ${selectedFilter === "all" ? "games" : `${selectedFilter} games`} on this date`}
+                  : `No ${selectedFilter === "all" ? "games" : `${selectedFilter} games`} in this round`}
               </h2>
               <p>
                 {!gamesResource.data?.data.length
                   ? "Games will appear here when they become available."
-                  : "Choose another day to browse the fixture list."}
+                  : "Choose another virtual round to browse its fixtures."}
               </p>
             </div>
           )}
@@ -331,17 +232,17 @@ export function HomeScreen() {
           <section className={styles.railPanel}>
             <div className={styles.panelHeading}>
               <div>
-                <p className={styles.panelEyebrow}>Next on court</p>
-                <h2>Upcoming</h2>
+                <p className={styles.panelEyebrow}>Virtual round {selectedRound}</p>
+                <h2>On court next</h2>
               </div>
               <Link href="/schedule" aria-label="View full schedule">
                 <ArrowForwardRounded aria-hidden="true" />
               </Link>
             </div>
             <div className={styles.upcomingList}>
-              {upcomingResource.error ? (
-                <p className={styles.railEmpty} role="alert">{upcomingResource.error}</p>
-              ) : upcomingResource.isLoading ? (
+              {gamesResource.error ? (
+                <p className={styles.railEmpty} role="alert">{gamesResource.error}</p>
+              ) : gamesResource.isLoading ? (
                 <SectionSkeleton rows={3} compact />
               ) : nextGames.length > 0 ? (
                 nextGames.map((game) => {
@@ -350,7 +251,9 @@ export function HomeScreen() {
                   if (!home || !away) return null;
                   return (
                     <div className={styles.upcomingItem} key={game.id}>
-                      <span className={styles.upcomingTime}>{game.tipoff}</span>
+                      <span className={styles.upcomingTime}>
+                        {game.status === "live" ? "LIVE" : `Round ${selectedRound}`}
+                      </span>
                       <div className={styles.upcomingTeams}>
                         <span>
                           <TeamMark teamId={away.id} size={19} />
@@ -367,7 +270,7 @@ export function HomeScreen() {
                 })
               ) : (
                 <p className={styles.railEmpty}>
-                  Upcoming games will appear here when available.
+                  No remaining games in this round.
                 </p>
               )}
             </div>

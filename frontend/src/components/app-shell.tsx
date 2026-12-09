@@ -9,6 +9,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
 
+import { useApiResource, type ApiPage } from "@/lib/api-client";
+import type { ApiCompetitionDto } from "@/lib/basketball-data";
+
 import styles from "./app-shell.module.css";
 
 type NavIcon = ComponentType<SvgIconProps>;
@@ -50,6 +53,10 @@ function NavigationGlyph({ icon }: { icon: NavIconConfig }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const sweepRef = useRef<HTMLSpanElement>(null);
+  const competitionsResource = useApiResource<ApiPage<ApiCompetitionDto>>(
+    "/competitions",
+  );
+  const competition = competitionsResource.data?.data[0];
 
   useEffect(() => {
     const sweep = sweepRef.current;
@@ -91,13 +98,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             />
           </Link>
 
-          <label className={styles.competitionLabel} htmlFor="competition">
+          <span className={styles.competitionLabel}>
             COMPETITION
-          </label>
-          <div className={styles.competitionSelect}>
-            <select id="competition" defaultValue="" disabled>
-              <option value="">No competitions available</option>
-            </select>
+          </span>
+          <div
+            className={styles.competitionName}
+            id="competition"
+            role={competitionsResource.error ? "alert" : undefined}
+          >
+            {competitionsResource.error
+              ? "Competition unavailable"
+              : competition?.name ?? (
+                  competitionsResource.isLoading
+                    ? "Loading competition"
+                    : "No competition configured"
+                )}
           </div>
         </div>
 

@@ -88,6 +88,27 @@ def _public_event(row: tuple[Any, ...]) -> dict[str, object]:
     }
 
 
+def _world_activity_message(
+    activity_id: int,
+    activity_type: str,
+    match_id: str,
+    event_id: str,
+    match_sequence: int,
+    occurred_at: datetime,
+    payload: dict[str, object],
+) -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "id": activity_id,
+        "type": activity_type,
+        "match_id": match_id,
+        "event_id": event_id,
+        "match_sequence": match_sequence,
+        "occurred_at": occurred_at.isoformat(),
+        "payload": payload,
+    }
+
+
 @dataclass(eq=False, slots=True)
 class Subscriber:
     kind: str
@@ -414,13 +435,15 @@ class EventHub:
                     )
                     activity_row = cursor.fetchone()
                     if activity_row is not None:
-                        activity_rows.append({
-                            "schema_version": 1,
-                            "id": activity_row[0],
-                            "type": activity_type,
-                            "occurred_at": activity_row[1].isoformat(),
-                            "payload": activity_row[2],
-                        })
+                        activity_rows.append(_world_activity_message(
+                            activity_row[0],
+                            activity_type,
+                            match_id,
+                            row[1],
+                            row[0],
+                            activity_row[1],
+                            activity_row[2],
+                        ))
                 cursor.execute(
                     """
                     INSERT INTO api_match_event_cursors(

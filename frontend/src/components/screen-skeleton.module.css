@@ -49,26 +49,14 @@
   background: var(--surface);
 }
 
-.datePicker {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
-}
-
-.date {
-  height: 49px;
-}
-
-.datePanel {
+.roundPanel {
   overflow: hidden;
   margin-bottom: 15px;
   border-radius: var(--radius-md);
   background: var(--surface);
 }
 
-.dateHeading {
+.roundHeading {
   display: flex;
   min-height: 46px;
   align-items: center;
@@ -77,32 +65,38 @@
   border-bottom: 1px solid var(--line);
 }
 
-.dateLabel {
+.roundLabel {
   width: 180px;
   max-width: 65%;
   height: 14px;
 }
 
-.dateHint {
-  width: 24px;
-  height: 11px;
+.roundLabelShort {
+  width: 72px;
+  height: 14px;
 }
 
-.dateStrip {
+.roundControls {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: stretch;
-  gap: 7px;
+  gap: 8px;
   padding: 8px 10px;
 }
 
-.dateArrow {
+.roundArrow {
   width: 100%;
-  height: 49px;
+  height: 44px;
 }
 
-.dateUnderline {
-  display: none;
+.roundPicker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.round {
+  height: 44px;
 }
 
 .filters {
@@ -116,23 +110,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.dateControls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.dateSelect {
-  width: 108px;
-  height: 36px;
-}
-
-.dateArrowSmall {
-  width: 28px;
-  height: 32px;
 }
 
 .search {
@@ -445,44 +422,14 @@
 }
 
 @media (max-width: 560px) {
-  .datePanel {
-    overflow: visible;
-    background: transparent;
+  .roundControls {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    gap: 4px;
+    padding: 6px;
   }
 
-  .dateHeading {
-    min-height: 38px;
-    padding: 0 2px;
-    border-bottom: 0;
-  }
-
-  .dateStrip {
-    grid-template-columns: 28px minmax(0, 1fr) 28px;
+  .roundPicker {
     gap: 0;
-    padding: 0;
-  }
-
-  .datePicker {
-    gap: 0;
-  }
-
-  .date {
-    height: 54px;
-  }
-
-  .dateArrow {
-    height: 54px;
-  }
-
-  .dateUnderline {
-    position: absolute;
-    bottom: 1px;
-    left: 30%;
-    display: block;
-    width: 24px;
-    height: 3px;
-    border-radius: 999px;
-    background: var(--accent);
   }
 
   .rail {

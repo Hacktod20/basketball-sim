@@ -1,97 +1,74 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
-import { DateSelector } from "@/components/date-selector";
 import { FixtureList } from "@/components/fixture-list";
 import { PageHeading } from "@/components/page-heading";
+import { RoundSelector } from "@/components/round-selector";
 import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { useApiResource, type ApiPage } from "@/lib/api-client";
 import {
-  dateFromDateKey,
-  dateKeyInTimeZone,
-  earliestSeasonDate,
   mapApiFixture,
   type ApiFixtureDto,
-  type ApiSeasonDto,
+  type ApiWorldDto,
 } from "@/lib/basketball-data";
-import { useUserTimeZone } from "@/lib/use-user-time-zone";
 
 import layoutStyles from "@/components/fixture-list-layout.module.css";
-import styles from "./results-screen.module.css";
 
 export function ResultsScreen() {
-  const timeZone = useUserTimeZone();
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
-  const seasonsResource = useApiResource<ApiPage<ApiSeasonDto>>("/seasons");
-  const minimumDate = useMemo(
-    () => earliestSeasonDate(seasonsResource.data?.data ?? [], timeZone),
-    [seasonsResource.data, timeZone],
-  );
-  const minimumDateKey = minimumDate
-    ? dateKeyInTimeZone(minimumDate, timeZone)
-    : undefined;
-  const requestedDateKey = dateKeyInTimeZone(selectedDate, timeZone);
-  const selectedDateKey =
-    minimumDateKey && requestedDateKey < minimumDateKey
-      ? minimumDateKey
-      : requestedDateKey;
-  const displayedDate =
-    selectedDateKey === requestedDateKey
-      ? selectedDate
-      : dateFromDateKey(selectedDateKey, timeZone);
-  const resource = useApiResource<ApiPage<ApiFixtureDto>>(
-    `/fixtures?status=finished&date=${selectedDateKey}&timezone=${encodeURIComponent(timeZone)}&limit=100`,
-  );
+  const [requestedRound, setRequestedRound] = useState<number | null>(null);
+  const worldResource = useApiResource<ApiWorldDto>("/world", 3000);
+  const roundCount = Math.max(1, worldResource.data?.round_count ?? 1);
+  const selectedRound =
+    requestedRound ??
+    worldResource.data?.last_completed_round_number ??
+    worldResource.data?.current_round?.round_number ??
+    1;
+  const fixturesPath = worldResource.data?.current_season_id
+    ? `/fixtures?status=finished&season_id=${encodeURIComponent(worldResource.data.current_season_id)}&round_number=${selectedRound}&limit=100`
+    : null;
+  const resource = useApiResource<ApiPage<ApiFixtureDto>>(fixturesPath, 3000);
   const completedGames =
-    resource.data?.data.map((fixture) => mapApiFixture(fixture, timeZone)) ?? [];
-  const visibleGames = completedGames.filter((game) => game.date === selectedDateKey);
-  const selectedDateLabel = displayedDate.toLocaleDateString("en", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    timeZone,
-  });
+    resource.data?.data.map((fixture) => mapApiFixture(fixture)) ?? [];
 
-  if (resource.isLoading) return <ScreenSkeleton variant="results" />;
+  if (worldResource.isLoading || resource.isLoading) {
+    return <ScreenSkeleton variant="results" />;
+  }
 
   return (
     <>
       <PageHeading title="Results" />
-      <div className={styles.dateSelectorArea}>
-        <DateSelector
-          selectedDate={displayedDate}
-          timeZone={timeZone}
-          minimumDate={minimumDate}
-          onDateChange={setSelectedDate}
-          variant="wide"
-        />
-      </div>
-      {seasonsResource.error && (
+      <RoundSelector
+        round={selectedRound}
+        roundCount={roundCount}
+        onRoundChange={setRequestedRound}
+      />
+      {worldResource.error && (
         <p role="alert">
-          Could not load the available date range: {seasonsResource.error}
+          World status unavailable: {worldResource.error}
+        </p>
+      )}
+      {!worldResource.data?.current_season_id && !worldResource.error && (
+        <p role="status">
+          Results will appear when the world has an active season.
         </p>
       )}
       <section
         className={layoutStyles.fixtureSurface}
-        aria-label={`Results for ${selectedDateLabel}`}
+        aria-label={`Results for round ${selectedRound}`}
       >
         <div className={layoutStyles.fixtureList}>
           <FixtureList
-            games={visibleGames}
+            games={completedGames}
             emptyTitle={
               resource.error
                 ? "Results could not be loaded"
-                : completedGames.length === 0
-                ? "No results available yet"
-                : "No completed games for this date"
+                : "No completed games in this round"
             }
             emptyMessage={
               resource.error
                 ? resource.error
-                : completedGames.length === 0
-                ? "Completed game results will appear here when available."
-                : "Choose another date to browse completed games."
+                : "Completed results for this round will appear here when available."
             }
             groupByDate={false}
           />

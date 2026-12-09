@@ -1,0 +1,102 @@
+.panel {
+  overflow: hidden;
+  margin-bottom: 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.heading {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.heading span {
+  color: var(--text-subtle);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.heading strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.arrow,
+.round {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.arrow:hover:not(:disabled),
+.round:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.arrow:disabled {
+  color: var(--text-subtle);
+  cursor: not-allowed;
+}
+
+.arrow svg {
+  font-size: 14px;
+}
+
+.rounds {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.round {
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.roundActive {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.roundActive:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  .controls {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .rounds {
+    gap: 0;
+  }
+
+  .round {
+    min-height: 48px;
+  }
+}

@@ -43,6 +43,26 @@ function FixtureCard() {
   );
 }
 
+function RoundSelectorSkeleton() {
+  return (
+    <div className={styles.roundPanel}>
+      <div className={styles.roundHeading}>
+        <Bar className={styles.roundLabel} />
+        <Bar className={styles.roundLabelShort} />
+      </div>
+      <div className={styles.roundControls}>
+        <Bar className={styles.roundArrow} />
+        <div className={styles.roundPicker}>
+          {Array.from({ length: 5 }, (_, index) => (
+            <Bar className={styles.round} key={index} />
+          ))}
+        </div>
+        <Bar className={styles.roundArrow} />
+      </div>
+    </div>
+  );
+}
+
 function StandingsSkeleton() {
   return (
     <>
@@ -173,22 +193,7 @@ export function ScreenSkeleton({ variant }: { variant: ScreenSkeletonVariant }) 
           <>
             {variant === "games" ? (
               <>
-                <div className={styles.datePanel}>
-                  <div className={styles.dateHeading}>
-                    <Bar className={styles.dateLabel} />
-                    <Bar className={styles.dateHint} />
-                  </div>
-                  <div className={styles.dateStrip}>
-                    <Bar className={styles.dateArrow} />
-                    <div className={styles.datePicker}>
-                      {Array.from({ length: 5 }, (_, index) => (
-                        <Bar className={styles.date} key={index} />
-                      ))}
-                      <Bar className={styles.dateUnderline} />
-                    </div>
-                    <Bar className={styles.dateArrow} />
-                  </div>
-                </div>
+                <RoundSelectorSkeleton />
                 <div className={styles.filters}>
                   {Array.from({ length: 4 }, (_, index) => (
                     <Bar className={styles.pill} key={index} />
@@ -196,27 +201,16 @@ export function ScreenSkeleton({ variant }: { variant: ScreenSkeletonVariant }) 
                 </div>
               </>
             ) : (
-              <div className={styles.controls}>
-                {variant === "schedule" ? (
-                  <>
-                    <div className={styles.scheduleFilters}>
-                      {Array.from({ length: 4 }, (_, index) => (
-                        <Bar className={styles.pill} key={index} />
-                      ))}
-                    </div>
-                    <div className={styles.dateControls}>
-                      <Bar className={styles.dateArrowSmall} />
-                      <Bar className={styles.dateSelect} />
-                      <Bar className={styles.dateArrowSmall} />
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <Bar className={styles.dateSelect} />
-                    <Bar className={styles.count} />
-                  </>
+              <>
+                {variant === "schedule" && (
+                  <div className={styles.scheduleFilters}>
+                    {Array.from({ length: 4 }, (_, index) => (
+                      <Bar className={styles.pill} key={index} />
+                    ))}
+                  </div>
                 )}
-              </div>
+                <RoundSelectorSkeleton />
+              </>
             )}
             {variant === "games" ? (
               <div className={styles.gamesLayout}>

@@ -96,9 +96,23 @@ refresh/delta contract for those projections.
 
 ## Frontend suitability
 
-The endpoints are technically read-only but are not yet a stable browser-facing
-contract: there is no authentication, CORS policy, versioning, schema
-validation layer, or public deployment path. The current Next.js frontend has
-typed display contracts but empty collections and no API adapter. See
+The unversioned endpoints documented above are legacy and are not the current
+browser-facing contract. The Next.js frontend uses the versioned `/api/v1`
+routes described below. See
 [Frontend Data Integration Map](./frontend-data-integration-map.md) and
 [API Security & Access-Control Review](./api-security-review.md).
+
+## Versioned virtual-round observer fields
+
+The current frontend uses the versioned `/api/v1` observer API. `GET
+/api/v1/world` includes `current_season_id`, `current_round` (round number,
+status, activation/completion timestamps, and optional break deadline),
+`round_count`, and `last_completed_round_number`. `GET /api/v1/fixtures`
+accepts `season_id` and `round_number` filters and returns each fixture's
+`round_number`.
+
+The stored fixture `tipoff_at` remains available as source schedule metadata;
+it does not determine when a virtual-round match starts. Round-based observer
+pages should group and select fixtures by `round_number`, not by
+`tipoff_at`. World activity stream messages include top-level `match_id`,
+`event_id`, and `match_sequence` fields for activity links and reconciliation.

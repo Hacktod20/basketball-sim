@@ -3,16 +3,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  margin-bottom: 12px;
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
-}
-
-.dateSelector {
-  flex: 0 0 auto;
 }
 
 .filter {
@@ -50,11 +47,6 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 12px;
-  }
-
-  .dateSelector {
-    align-self: flex-start;
-    order: -1;
   }
 }
 
