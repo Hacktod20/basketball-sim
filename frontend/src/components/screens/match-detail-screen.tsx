@@ -88,6 +88,7 @@ function gameFromSnapshot(
     id: match.fixture_id,
     season_id: match.season_id,
     stage: match.stage,
+    round_number: match.round_number,
     status: match.status,
     tipoff_at: match.tipoff_at,
     home_team: match.home_team,

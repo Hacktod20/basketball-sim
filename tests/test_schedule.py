@@ -36,6 +36,16 @@ def test_generated_schedule_has_nba_format_opponent_and_home_balance():
     assert set(played.values()) == {82}
     assert set(home[team.id] for team in teams) == {41}
 
+    rounds: dict[int, list[str]] = defaultdict(list)
+    for fixture in schedule.fixtures:
+        rounds[fixture.round_number].extend(
+            (fixture.home_team_id, fixture.away_team_id)
+        )
+    assert set(rounds) == set(range(1, 83))
+    for team_ids in rounds.values():
+        assert len(team_ids) == 30
+        assert len(set(team_ids)) == 30
+
     for left in teams:
         same_conference_four = 0
         same_conference_three = 0

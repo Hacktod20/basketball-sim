@@ -45,6 +45,9 @@ PROCESS_ID = os.environ.get("BASKETBALL_SIM_PROCESS_ID", str(uuid.uuid4()))
 LEASE_SECONDS = int(os.environ.get("BASKETBALL_SIM_LEASE_SECONDS", "120"))
 POLL_SECONDS = float(os.environ.get("BASKETBALL_SIM_POLL_SECONDS", "0.5"))
 TIME_SCALE = float(os.environ.get("BASKETBALL_SIM_TIME_SCALE", "1"))
+INTERROUND_BREAK_SECONDS = int(
+    os.environ.get("BASKETBALL_SIM_INTERROUND_BREAK_SECONDS", "600")
+)
 HEARTBEAT_INTERVAL_SECONDS = 5.0
 _running = True
 
@@ -262,11 +265,32 @@ def _initialize_world_locked() -> None:
                 (WORLD_ID, SEASON_ID, team.id),
             )
 
-        cursor.execute("SELECT count(*) FROM fixtures WHERE world_id=%s", (WORLD_ID,))
-        fixture_count = cursor.fetchone()
-        if fixture_count is None:
-            raise RuntimeError("Could not read the world fixture count")
-        if fixture_count[0] == 0:
+        cursor.execute(
+            """
+            SELECT count(*) FROM fixtures
+            WHERE world_id=%s AND season_id=%s AND stage='regular_season'
+            """,
+            (WORLD_ID, SEASON_ID),
+        )
+        fixture_count_row = cursor.fetchone()
+        if fixture_count_row is None:
+            raise RuntimeError("Could not read the regular-season fixture count")
+        fixture_count = fixture_count_row[0]
+        cursor.execute(
+            """
+            SELECT count(*) FROM competition_rounds
+            WHERE world_id=%s AND season_id=%s
+            """,
+            (WORLD_ID, SEASON_ID),
+        )
+        round_count_row = cursor.fetchone()
+        if round_count_row is None:
+            raise RuntimeError("Could not read the competition-round count")
+        round_count = round_count_row[0]
+
+        if fixture_count == 0 and round_count != 0:
+            raise RuntimeError("Competition rounds exist without regular-season fixtures")
+        if fixture_count == 0 or round_count == 0:
             schedule = generate_regular_season(
                 nba_team_seed(),
                 season_id=SEASON_ID,
@@ -274,42 +298,88 @@ def _initialize_world_locked() -> None:
                 start_date=(now + timedelta(days=1)).date(),
                 end_date=(now + timedelta(days=240)).date(),
             )
-            for fixture in schedule.fixtures:
+            if fixture_count == 0:
+                for fixture in schedule.fixtures:
+                    cursor.execute(
+                        """
+                        INSERT INTO fixtures(
+                            id,world_id,season_id,stage,home_team_id,away_team_id,
+                            round_number,tipoff_utc,status
+                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'scheduled')
+                        """,
+                        (
+                            fixture.id,
+                            WORLD_ID,
+                            SEASON_ID,
+                            fixture.stage,
+                            fixture.home_team_id,
+                            fixture.away_team_id,
+                            fixture.round_number,
+                            fixture.tipoff_utc,
+                        ),
+                    )
+            else:
+                if fixture_count != len(schedule.fixtures):
+                    raise RuntimeError(
+                        "Existing regular-season fixtures do not match the generated season"
+                    )
+                for fixture in schedule.fixtures:
+                    cursor.execute(
+                        """
+                        UPDATE fixtures SET round_number=%s
+                        WHERE id=%s AND world_id=%s AND season_id=%s
+                          AND stage='regular_season'
+                        """,
+                        (
+                            fixture.round_number,
+                            fixture.id,
+                            WORLD_ID,
+                            SEASON_ID,
+                        ),
+                    )
+                    if cursor.rowcount != 1:
+                        raise RuntimeError(
+                            f"Could not assign a round to fixture {fixture.id}"
+                        )
+
+            for round_number in range(1, 83):
                 cursor.execute(
                     """
-                    INSERT INTO fixtures(
-                        id,world_id,season_id,stage,home_team_id,away_team_id,
-                        tipoff_utc,status
-                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,'scheduled')
+                    INSERT INTO competition_rounds(
+                        world_id,season_id,round_number,status,activated_at
+                    ) VALUES (%s,%s,%s,%s,%s)
                     """,
                     (
-                        fixture.id,
                         WORLD_ID,
                         SEASON_ID,
-                        fixture.stage,
-                        fixture.home_team_id,
-                        fixture.away_team_id,
-                        fixture.tipoff_utc,
+                        round_number,
+                        "active" if round_number == 1 else "queued",
+                        now if round_number == 1 else None,
                     ),
                 )
 
 
-def claim_due_fixtures(
+def claim_active_round_fixtures(
     worker_id: str,
     *,
     limit: int = 1,
 ) -> list[tuple[str, str, str]]:
-    """Atomically lease due fixtures; SKIP LOCKED allows independent workers."""
+    """Lease fixtures from the currently active virtual competition round."""
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute(
             """
             WITH due AS (
-                SELECT id
-                FROM fixtures
-                WHERE world_id=%s AND status='scheduled' AND tipoff_utc<=now()
-                ORDER BY tipoff_utc,id
+                SELECT f.id
+                FROM fixtures f
+                JOIN competition_rounds r
+                  ON r.world_id=f.world_id
+                 AND r.season_id=f.season_id
+                 AND r.round_number=f.round_number
+                WHERE f.world_id=%s AND f.status='scheduled'
+                  AND r.status='active'
+                ORDER BY f.round_number,f.id
                 LIMIT %s
-                FOR UPDATE SKIP LOCKED
+                FOR UPDATE OF f SKIP LOCKED
             )
             UPDATE fixtures f
             SET status='claimed',claimed_by=%s,claimed_at=now()
@@ -320,6 +390,105 @@ def claim_due_fixtures(
             (WORLD_ID, limit, worker_id),
         )
         return [(row[0], row[1], row[2]) for row in cursor.fetchall()]
+
+
+def advance_competition_round() -> bool:
+    """Persist round completion and start the next round after its real-time break."""
+    if INTERROUND_BREAK_SECONDS <= 0:
+        raise ValueError("BASKETBALL_SIM_INTERROUND_BREAK_SECONDS must be positive")
+
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT round_number,status,break_ends_at
+            FROM competition_rounds
+            WHERE world_id=%s AND season_id=%s
+              AND status IN ('active','intermission')
+            ORDER BY round_number DESC
+            LIMIT 1
+            FOR UPDATE
+            """,
+            (WORLD_ID, SEASON_ID),
+        )
+        current = cursor.fetchone()
+        if current is None:
+            return False
+
+        round_number, status, break_ends_at = current
+        if status == "active":
+            cursor.execute(
+                """
+                SELECT count(*),count(*) FILTER (WHERE status='finished')
+                FROM fixtures
+                WHERE world_id=%s AND season_id=%s
+                  AND round_number=%s AND stage='regular_season'
+                """,
+                (WORLD_ID, SEASON_ID, round_number),
+            )
+            fixture_counts = cursor.fetchone()
+            if fixture_counts is None or fixture_counts[0] != 15:
+                raise RuntimeError(
+                    f"Active competition round {round_number} does not have 15 fixtures"
+                )
+            if fixture_counts[1] != fixture_counts[0]:
+                return False
+            cursor.execute(
+                """
+                UPDATE competition_rounds SET
+                    status='intermission',
+                    completed_at=now(),
+                    break_ends_at=now()+(%s * interval '1 second')
+                WHERE world_id=%s AND season_id=%s AND round_number=%s
+                  AND status='active'
+                """,
+                (INTERROUND_BREAK_SECONDS, WORLD_ID, SEASON_ID, round_number),
+            )
+            return cursor.rowcount == 1
+
+        if break_ends_at is None:
+            raise RuntimeError(
+                f"Competition round {round_number} has no inter-round deadline"
+            )
+        cursor.execute("SELECT now() >= %s", (break_ends_at,))
+        break_elapsed = cursor.fetchone()
+        if break_elapsed is None or not break_elapsed[0]:
+            return False
+
+        cursor.execute(
+            """
+            UPDATE competition_rounds SET status='completed'
+            WHERE world_id=%s AND season_id=%s AND round_number=%s
+              AND status='intermission'
+            """,
+            (WORLD_ID, SEASON_ID, round_number),
+        )
+        if cursor.rowcount != 1:
+            return False
+        cursor.execute(
+            """
+            SELECT round_number FROM competition_rounds
+            WHERE world_id=%s AND season_id=%s AND status='queued'
+              AND round_number>%s
+            ORDER BY round_number
+            LIMIT 1
+            FOR UPDATE
+            """,
+            (WORLD_ID, SEASON_ID, round_number),
+        )
+        next_round = cursor.fetchone()
+        if next_round is None:
+            return True
+        cursor.execute(
+            """
+            UPDATE competition_rounds SET status='active',activated_at=now()
+            WHERE world_id=%s AND season_id=%s AND round_number=%s
+              AND status='queued'
+            """,
+            (WORLD_ID, SEASON_ID, next_round[0]),
+        )
+        if cursor.rowcount != 1:
+            raise RuntimeError(f"Could not activate competition round {next_round[0]}")
+        return True
 
 
 def claim_due_matches(worker_id: str, *, limit: int = 1) -> list[str]:
@@ -754,6 +923,7 @@ def coordinator_loop() -> None:
                         """,
                         (WORLD_ID, LEASE_SECONDS),
                     )
+                advance_competition_round()
                 heartbeat("coordinator", "running", "world clock advanced")
                 time.sleep(1)
         finally:
@@ -776,7 +946,7 @@ def worker_loop() -> None:
             if now - last_heartbeat >= HEARTBEAT_INTERVAL_SECONDS:
                 heartbeat("match-worker", "running", "worker polling")
                 last_heartbeat = now
-            fixtures = claim_due_fixtures(PROCESS_ID, limit=1)
+            fixtures = claim_active_round_fixtures(PROCESS_ID, limit=1)
             if fixtures:
                 fixture_id, home_id, away_id = fixtures[0]
                 start_fixture(fixture_id, PROCESS_ID, home_id, away_id)

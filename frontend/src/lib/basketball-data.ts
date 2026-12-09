@@ -58,6 +58,7 @@ export interface ApiFixtureDto {
   id: string;
   season_id: string;
   stage: string;
+  round_number: number | null;
   status: string;
   tipoff_at: string;
   home_team: {
@@ -137,6 +138,7 @@ export interface ApiMatchSnapshot {
     competition_id: string;
     season_id: string;
     stage: string;
+    round_number: number | null;
     tipoff_at: string;
     home_team: ApiFixtureDto["home_team"];
     away_team: ApiFixtureDto["away_team"];

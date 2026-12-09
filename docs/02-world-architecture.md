@@ -54,11 +54,12 @@ are not implied by the NBA's 48 minutes of regulation playing time. Stoppages,
 free throws, timeouts, reviews, and periods make actual elapsed runtime
 different from the game clock.
 
-**Selected direction:** use a server-owned, real-world calendar with generated
-NBA-format fixtures, not accelerated games or a copy of the official fixture
-list. Persist each tip-off as UTC and retain the venue's IANA timezone for
-display and local scheduling rules. The scheduler starts a fixture
-automatically when its tip-off is due, whether or not a client is connected.
+**Current product direction:** the basketball world progresses independently
+of real NBA dates and tip-off times. Persisted competition-round state, not a
+wall-clock fixture timestamp, determines which games workers may claim. Keep
+fixture timestamps for audit and display only. The coordinator activates the
+next round after every game in the active round is complete and the configured
+inter-round break has elapsed.
 
 The basketball game clock is not the wall clock. The engine must model action
 durations, dead balls, timeouts, intermissions, and other stoppages so a game

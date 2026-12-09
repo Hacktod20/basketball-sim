@@ -1,9 +1,68 @@
+from __future__ import annotations
+
 import hashlib
 import json
 
 from basketball_sim.data.fictional_seed import fictional_exhibition_inputs
 from basketball_sim.domain.spatial import SpatialMatchSession
+from basketball_sim.runtime import world
 from basketball_sim.runtime.world import _match_seed, _restore_match_session
+
+
+class _RoundCursor:
+    def __init__(
+        self,
+        *,
+        current: tuple[object, ...],
+        fixture_counts: tuple[int, int] = (15, 15),
+        break_elapsed: bool = False,
+        next_round: tuple[int] | None = None,
+    ) -> None:
+        self.current = current
+        self.fixture_counts = fixture_counts
+        self.break_elapsed = break_elapsed
+        self.next_round = next_round
+        self.rowcount = 0
+        self.result: tuple[object, ...] | None = None
+        self.updates: list[tuple[str, tuple[object, ...]]] = []
+
+    def __enter__(self) -> _RoundCursor:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def execute(self, query: str, params: tuple[object, ...] = ()) -> None:
+        if "SELECT round_number,status,break_ends_at" in query:
+            self.result = self.current
+        elif "SELECT count(*),count(*) FILTER" in query:
+            self.result = self.fixture_counts
+        elif "SELECT now() >= %s" in query:
+            self.result = (self.break_elapsed,)
+        elif "SELECT round_number FROM competition_rounds" in query:
+            self.result = self.next_round
+        elif query.lstrip().startswith("UPDATE competition_rounds"):
+            self.updates.append((query, params))
+            self.rowcount = 1
+        else:
+            raise AssertionError(f"Unexpected round query: {query}")
+
+    def fetchone(self) -> tuple[object, ...] | None:
+        return self.result
+
+
+class _RoundConnection:
+    def __init__(self, cursor: _RoundCursor) -> None:
+        self._cursor = cursor
+
+    def __enter__(self) -> _RoundConnection:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def cursor(self) -> _RoundCursor:
+        return self._cursor
 
 
 def test_durable_match_seed_fits_postgresql_signed_bigint():
@@ -30,3 +89,45 @@ def test_runtime_restores_persisted_previous_spatial_engine_snapshot():
 
     assert isinstance(resumed, SpatialMatchSession)
     assert resumed.advance().event_sequence > 0
+
+
+def test_round_waits_until_every_fixture_has_finished(monkeypatch) -> None:
+    cursor = _RoundCursor(
+        current=(1, "active", None),
+        fixture_counts=(15, 14),
+    )
+    monkeypatch.setattr(world, "connect", lambda: _RoundConnection(cursor))
+
+    advanced = world.advance_competition_round()
+
+    assert not advanced
+    assert cursor.updates == []
+
+
+def test_round_starts_configured_break_only_after_all_fixtures_finish(monkeypatch) -> None:
+    cursor = _RoundCursor(current=(1, "active", None))
+    monkeypatch.setattr(world, "connect", lambda: _RoundConnection(cursor))
+    monkeypatch.setattr(world, "INTERROUND_BREAK_SECONDS", 600)
+
+    advanced = world.advance_competition_round()
+
+    assert advanced
+    assert len(cursor.updates) == 1
+    assert cursor.updates[0][1][0] == 600
+    assert "status='intermission'" in cursor.updates[0][0]
+
+
+def test_expired_break_activates_next_round(monkeypatch) -> None:
+    cursor = _RoundCursor(
+        current=(1, "intermission", "break-end"),
+        break_elapsed=True,
+        next_round=(2,),
+    )
+    monkeypatch.setattr(world, "connect", lambda: _RoundConnection(cursor))
+
+    advanced = world.advance_competition_round()
+
+    assert advanced
+    assert len(cursor.updates) == 2
+    assert "status='completed'" in cursor.updates[0][0]
+    assert "status='active'" in cursor.updates[1][0]

@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS fixtures (
     stage text NOT NULL DEFAULT 'regular_season',
     home_team_id text NOT NULL,
     away_team_id text NOT NULL,
+    round_number integer,
     tipoff_utc timestamptz NOT NULL,
     status text NOT NULL CHECK (status IN ('scheduled','claimed','running','finished','cancelled')),
     claimed_by text,
@@ -62,7 +63,24 @@ CREATE TABLE IF NOT EXISTS fixtures (
     completed_at timestamptz,
     UNIQUE (world_id, season_id, home_team_id, away_team_id, tipoff_utc)
 );
-CREATE INDEX IF NOT EXISTS fixtures_due_idx ON fixtures(status, tipoff_utc);
+ALTER TABLE fixtures ADD COLUMN IF NOT EXISTS round_number integer;
+CREATE INDEX IF NOT EXISTS fixtures_round_idx
+    ON fixtures(world_id,season_id,round_number,status);
+
+CREATE TABLE IF NOT EXISTS competition_rounds (
+    world_id text NOT NULL REFERENCES worlds(id),
+    season_id text NOT NULL,
+    round_number integer NOT NULL CHECK (round_number > 0),
+    status text NOT NULL CHECK (
+        status IN ('queued','active','intermission','completed')
+    ),
+    activated_at timestamptz,
+    completed_at timestamptz,
+    break_ends_at timestamptz,
+    PRIMARY KEY (world_id,season_id,round_number)
+);
+CREATE INDEX IF NOT EXISTS competition_rounds_progress_idx
+    ON competition_rounds(world_id,season_id,status,round_number);
 
 CREATE TABLE IF NOT EXISTS matches (
     id text PRIMARY KEY,

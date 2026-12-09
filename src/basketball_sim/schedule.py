@@ -1,11 +1,11 @@
-"""Deterministic NBA-format regular-season schedule generation."""
+"""Deterministic virtual regular-season fixtures, timestamps, and round assignment."""
 
 from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -31,6 +31,7 @@ class Fixture:
     game_date: date
     tipoff_utc: datetime
     venue_timezone: str
+    round_number: int = 1
     stage: str = "regular_season"
 
 
@@ -56,7 +57,7 @@ def generate_regular_season(
     max_games_per_day: int = 15,
     max_games_per_team_in_rolling_week: int = 4,
 ) -> SeasonSchedule:
-    """Generate an 82-game opponent matrix and place games on a real calendar.
+    """Generate an 82-game opponent matrix with nominal audit dates and rounds.
 
     The opponent formula is the NBA-format baseline in the project research:
     four division games, 3 or 4 games against same-conference non-division
@@ -102,6 +103,14 @@ def generate_regular_season(
         max_games_per_day=max_games_per_day,
         max_games_per_team_in_rolling_week=max_games_per_team_in_rolling_week,
     )
+    round_numbers = _assign_rounds(schedule.fixtures, teams, seed)
+    schedule = replace(
+        schedule,
+        fixtures=tuple(
+            replace(fixture, round_number=round_numbers[fixture.id])
+            for fixture in schedule.fixtures
+        ),
+    )
     validate_schedule(schedule, teams)
     return schedule
 
@@ -124,11 +133,17 @@ def validate_schedule(schedule: SeasonSchedule, teams: Iterable[Team]) -> None:
     date_game_counts: Counter[date] = Counter()
     team_dates: dict[str, list[date]] = defaultdict(list)
     seen_fixture_ids: set[str] = set()
+    rounds: dict[int, list[Fixture]] = defaultdict(list)
 
     for fixture in schedule.fixtures:
         if fixture.id in seen_fixture_ids:
             raise ScheduleValidationError(f"duplicate fixture id: {fixture.id}")
         seen_fixture_ids.add(fixture.id)
+        if fixture.round_number < 1:
+            raise ScheduleValidationError(
+                f"fixture {fixture.id} has invalid round {fixture.round_number}"
+            )
+        rounds[fixture.round_number].append(fixture)
         if fixture.season_id != schedule.season_id:
             raise ScheduleValidationError(f"fixture {fixture.id} belongs to another season")
         if fixture.home_team_id == fixture.away_team_id:
@@ -168,6 +183,22 @@ def validate_schedule(schedule: SeasonSchedule, teams: Iterable[Team]) -> None:
 
     if any(count != 82 for count in games_played.values()):
         raise ScheduleValidationError("every team must have exactly 82 regular-season games")
+    if set(rounds) != set(range(1, 83)):
+        raise ScheduleValidationError("regular season must contain 82 consecutive rounds")
+    for round_number, round_fixtures in rounds.items():
+        if len(round_fixtures) != 15:
+            raise ScheduleValidationError(
+                f"round {round_number} must contain exactly 15 fixtures"
+            )
+        teams_in_round = [
+            team_id
+            for fixture in round_fixtures
+            for team_id in (fixture.home_team_id, fixture.away_team_id)
+        ]
+        if len(set(teams_in_round)) != 30 or set(teams_in_round) != set(team_by_id):
+            raise ScheduleValidationError(
+                f"round {round_number} must schedule each team exactly once"
+            )
     if any(home_games[team.id] != 41 for team in teams):
         raise ScheduleValidationError("every team must have exactly 41 home games")
     if any(count > schedule.max_games_per_day for count in date_game_counts.values()):
@@ -232,6 +263,165 @@ def validate_schedule(schedule: SeasonSchedule, teams: Iterable[Team]) -> None:
                 f"team {team.id} must play six conference opponents 4 times "
                 "and four opponents 3 times"
             )
+
+
+def _assign_rounds(
+    fixtures: tuple[Fixture, ...],
+    teams: tuple[Team, ...],
+    seed: str,
+) -> dict[str, int]:
+    team_ids = sorted(team.id for team in teams)
+    team_indexes = {team_id: index for index, team_id in enumerate(team_ids)}
+    fixtures_by_pair: dict[tuple[int, int], list[str]] = defaultdict(list)
+
+    for fixture in fixtures:
+        home_index = team_indexes[fixture.home_team_id]
+        away_index = team_indexes[fixture.away_team_id]
+        pair = (
+            (home_index, away_index)
+            if home_index < away_index
+            else (away_index, home_index)
+        )
+        fixtures_by_pair[pair].append(fixture.id)
+
+    for attempt in range(64):
+        remaining = Counter({
+            pair: len(fixture_ids) for pair, fixture_ids in fixtures_by_pair.items()
+        })
+        fixture_ids_by_pair = {
+            pair: fixture_ids.copy() for pair, fixture_ids in fixtures_by_pair.items()
+        }
+        round_numbers: dict[str, int] = {}
+        for round_number in range(1, 83):
+            edge_order = sorted(
+                remaining,
+                key=lambda pair: _stable_key(
+                    seed,
+                    f"rounds|{attempt}|{round_number}|{pair}",
+                ),
+            )
+            vertex_order = sorted(
+                range(len(team_ids)),
+                key=lambda vertex: _stable_key(
+                    seed,
+                    f"rounds|{attempt}|{round_number}|{team_ids[vertex]}",
+                ),
+            )
+            matching = _maximum_matching(
+                len(team_ids),
+                edge_order,
+                vertex_order=vertex_order,
+            )
+            if len(matching) != 15:
+                break
+            for pair in matching:
+                fixture_id = fixture_ids_by_pair[pair].pop()
+                round_numbers[fixture_id] = round_number
+                remaining[pair] -= 1
+                if remaining[pair] == 0:
+                    del remaining[pair]
+        if not remaining and len(round_numbers) == len(fixtures):
+            return round_numbers
+
+    raise ScheduleValidationError(
+        "could not decompose the regular-season schedule into complete rounds"
+    )
+
+
+def _maximum_matching(
+    vertex_count: int,
+    edges: list[tuple[int, int]],
+    *,
+    vertex_order: list[int],
+) -> list[tuple[int, int]]:
+    graph: list[list[int]] = [[] for _ in range(vertex_count)]
+    for left, right in edges:
+        graph[left].append(right)
+        graph[right].append(left)
+
+    match = [-1] * vertex_count
+    parent = [-1] * vertex_count
+    base = list(range(vertex_count))
+    used = [False] * vertex_count
+    blossom = [False] * vertex_count
+
+    def least_common_ancestor(left: int, right: int) -> int:
+        path = [False] * vertex_count
+        while True:
+            left = base[left]
+            path[left] = True
+            if match[left] == -1:
+                break
+            left = parent[match[left]]
+        while True:
+            right = base[right]
+            if path[right]:
+                return right
+            right = parent[match[right]]
+
+    def mark_path(vertex: int, root: int, child: int) -> None:
+        while base[vertex] != root:
+            blossom[base[vertex]] = True
+            blossom[base[match[vertex]]] = True
+            parent[vertex] = child
+            child = match[vertex]
+            vertex = parent[match[vertex]]
+
+    def find_augmenting_path(root: int) -> bool:
+        nonlocal base, blossom, parent, used
+        used = [False] * vertex_count
+        parent = [-1] * vertex_count
+        base = list(range(vertex_count))
+        queue = [root]
+        used[root] = True
+        queue_index = 0
+
+        while queue_index < len(queue):
+            vertex = queue[queue_index]
+            queue_index += 1
+            for neighbor in graph[vertex]:
+                if base[vertex] == base[neighbor] or match[vertex] == neighbor:
+                    continue
+                if (
+                    neighbor == root
+                    or (match[neighbor] != -1 and parent[match[neighbor]] != -1)
+                ):
+                    common_base = least_common_ancestor(vertex, neighbor)
+                    blossom = [False] * vertex_count
+                    mark_path(vertex, common_base, neighbor)
+                    mark_path(neighbor, common_base, vertex)
+                    for index in range(vertex_count):
+                        if blossom[base[index]]:
+                            base[index] = common_base
+                            if not used[index]:
+                                used[index] = True
+                                queue.append(index)
+                elif parent[neighbor] == -1:
+                    parent[neighbor] = vertex
+                    if match[neighbor] == -1:
+                        current = neighbor
+                        while current != -1:
+                            previous = parent[current]
+                            next_vertex = match[previous] if previous != -1 else -1
+                            match[current] = previous
+                            if previous != -1:
+                                match[previous] = current
+                            current = next_vertex
+                        return True
+                    matched_vertex = match[neighbor]
+                    used[matched_vertex] = True
+                    queue.append(matched_vertex)
+        return False
+
+    for vertex in vertex_order:
+        if match[vertex] == -1:
+            find_augmenting_path(vertex)
+
+    return [
+        (vertex, match[vertex])
+        for vertex in range(vertex_count)
+        if vertex < match[vertex]
+    ]
 
 
 def _validate_team_seed(teams: tuple[Team, ...]) -> None:

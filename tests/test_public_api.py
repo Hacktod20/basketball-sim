@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
-from basketball_sim.runtime.api_v1 import handle_v1
+from basketball_sim.runtime.api_v1 import _fixture_dto, handle_v1
 from basketball_sim.runtime.event_stream import (
     WORLD_ID,
     ConnectionLimitError,
@@ -46,6 +47,32 @@ def test_v1_validation_errors_use_the_stable_error_envelope() -> None:
             }
         },
     )
+
+
+def test_fixture_response_includes_its_virtual_competition_round() -> None:
+    row: list[Any] = [None] * 23
+    row[0:5] = [
+        "fixture-1",
+        "season-1",
+        "regular_season",
+        "scheduled",
+        datetime(2026, 12, 9, tzinfo=UTC),
+    ]
+    row[5:13] = [
+        "home",
+        "Home Team",
+        "HOM",
+        None,
+        "away",
+        "Away Team",
+        "AWY",
+        None,
+    ]
+    row[22] = 7
+
+    fixture = _fixture_dto(tuple(row))
+
+    assert fixture["round_number"] == 7
 
 
 def test_public_event_dto_omits_internal_spatial_and_possession_details() -> None:

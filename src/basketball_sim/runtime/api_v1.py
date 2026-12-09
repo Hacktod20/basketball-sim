@@ -355,7 +355,7 @@ SELECT f.id,f.season_id,f.stage,f.status,f.tipoff_utc,
        f.home_team_id,ht.display_name,ht.abbreviation,ht.logo_path,
        f.away_team_id,at.display_name,at.abbreviation,at.logo_path,
        m.id,m.status,m.home_points,m.away_points,m.period,m.event_sequence,
-       m.snapshot,m.started_at,m.finished_at
+       m.snapshot,m.started_at,m.finished_at,f.round_number
 FROM fixtures f
 JOIN teams ht ON ht.id=f.home_team_id AND ht.world_id=f.world_id
 JOIN teams at ON at.id=f.away_team_id AND at.world_id=f.world_id
@@ -385,6 +385,7 @@ def _fixture_dto(row: tuple[Any, ...]) -> dict[str, object]:
         "stage": row[2],
         "status": row[3],
         "tipoff_at": row[4],
+        "round_number": row[22],
         "home_team": {
             "id": row[5], "name": row[6], "abbreviation": row[7], "logo_path": row[8]
         },
@@ -1047,6 +1048,7 @@ def _match(handler: RequestHandler, match_id: str) -> None:
             "competition_id": fixture["competition_id"],
             "season_id": fixture["season_id"],
             "stage": fixture["stage"],
+            "round_number": fixture["round_number"],
             "tipoff_at": fixture["tipoff_at"],
             "home_team": fixture["home_team"],
             "away_team": fixture["away_team"],
