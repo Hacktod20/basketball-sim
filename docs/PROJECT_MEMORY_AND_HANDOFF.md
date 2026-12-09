@@ -15,17 +15,18 @@ current state and keep the older document as historical context.
 
 | Item | Verified state |
 |---|---|
-| Last updated | 2026-12-08T23:57:58Z. Live clock, service, and database evidence was sampled through 2026-12-08T23:49:58Z. |
+| Last updated | 2026-12-09T00:57:12Z. Production match evidence was sampled through 2026-12-09T00:40:27Z. |
 | Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). |
 | Deployed code | Commit `507e4cdfba2ae80cf3de75c922366b554c234a76`; the live EC2 checkout was clean at this commit. Documentation commits do not alter the deployment. |
-| Deployment status | EC2 and status checks running/OK; SSM online. PostgreSQL, coordinator, worker@1, and API were active with zero systemd restarts at the audit. `/health` and `/ready` returned HTTP 200. |
+| Deployment status | EC2 and status checks were running/OK; PostgreSQL, coordinator, worker@1, and API were active with zero systemd restarts at 2026-12-09 00:07 UTC. Fresh DB heartbeats and an advancing clock were confirmed at 00:40 UTC. No frontend code is deployed. |
 | Engine and ruleset | `match-spatial-0.3.0`; world ruleset label `nba-format-prototype-2026-27-v1`. This is a prototype, not a complete or rules-certified NBA engine. |
-| World | `fictional-nba-world-1` is marked `running`; world clock was advancing with UTC. It has 1,230 scheduled regular-season fixtures, 0 active matches, and 1 finished validation exhibition (not a regular-season result). First regular-season tip-off: 2026-12-09 00:30 UTC. |
+| World | `fictional-nba-world-1` is marked `running`; clock was advancing at 00:40 UTC. The first regular-season game, MIA-BKN, autonomously finished 76-73 at 00:33:59.442621Z; 1,229 regular-season fixtures remained scheduled at the 00:40 sample. The validation exhibition is also finished. |
 | Infrastructure | AWS account `611491981409`, region `us-east-1`; EC2 `i-06cc16e0a6cdf58a6`, `t3a.medium`, Amazon Linux 2023.12.20261204. PostgreSQL and application processes run on this one host. |
 | Current runtime clock setting | `BASKETBALL_SIM_TIME_SCALE=60` in the active services. This is accelerated relative to the intended real-world-paced world; it is not broadcast-time accurate. |
-| Most recently completed task | Audited the live autonomous runtime, database schedule, single completed validation match, and recovery/concurrency limits without changing production. |
-| Outstanding work | Verify a regular-season fixture starts and completes unattended; record match `started_at`; build fair backlog handling and round/season progression; test active-match recovery in a disposable environment; establish encrypted backups. |
-| Exact next action | Observe fixture `9190724c8fa8e57cb36e0f1dacd667a3` at its natural 2026-12-09 00:30 UTC tip-off. Do not start it manually. Verify claim, first event, progression, final result, box score, standings, and fixture completion; if it does not start, inspect the worker/coordinator and DB before changing anything. |
+| Frontend | `frontend/` now contains a separate Next.js 16.5.1 App Router foundation with strict TypeScript 6.0.3, CSS Modules, and GSAP 3.15.1. The root is blank/white and has no API integration. |
+| Most recently completed task | Established the first production regular-season match started and completed autonomously; added a separate, minimal Next.js frontend foundation without changing production. |
+| Outstanding work | Verify the next fixture's natural start; persist `matches.started_at`; build fair backlog handling and round/season progression; test active-match recovery in a disposable environment; establish encrypted backups. Frontend is not integrated or deployed. |
+| Exact next action | Verify PHI-IND fixture `43a8e643401127416c7b03a9f87456b6` at its natural 2026-12-09 01:00 UTC tip-off. Do not start it manually or change production. |
 
 ### Quick operational access
 
@@ -59,6 +60,7 @@ was intentionally not read during this handoff.
 - [Project intent and preserved decisions](#project-intent-and-preserved-decisions)
 - [History reconstructed from Git](#history-reconstructed-from-git)
 - [Current architecture and implementation status](#current-architecture-and-implementation-status)
+- [Frontend foundation](#frontend-foundation)
 - [Runtime behavior and match engine](#runtime-behavior-and-match-engine)
 - [Database and NBA data inventory](#database-and-nba-data-inventory)
 - [Data provenance and rights](#data-provenance-and-rights)
@@ -165,14 +167,59 @@ verified on the host.
 | Area | Implemented and verified | Partial or not established |
 |---|---|---|
 | Autonomous world | Systemd coordinator and worker are enabled and active; world time advances independently of the observer; due fixtures are polled and claimed. | Only one worker is deployed. The current time scale is accelerated. Multiple worlds, league lifecycles, bounded downtime catch-up policy, and 100-game capacity are not proven. |
-| Schedule | Deterministic generated 30-team, 1,230-fixture season; current database contains 1,230 scheduled fixtures. | This is not the official NBA schedule. Full opponent-matrix, date/rest/travel and current NBA schedule rules are not certified. |
+| Schedule | Deterministic generated 30-team, 1,230-fixture season; MIA-BKN completed autonomously and standings updated. | This is not the official NBA schedule. Full opponent-matrix, date/rest/travel and current NBA schedule rules are not certified. |
 | Match execution | Versioned deterministic event/state engine; spatial state is persisted and resumable between possessions. | Prototype rules and outcome model omit many official rules and interactions; not calibrated to NBA accuracy. |
 | Spatial state | 2D kinematic player/ball state, movement, generated spacing, screens, drives, passes, contests, rebounds, contact and shot trajectories. | Not a rigid-body or tracking-data simulation. Movement is not persisted every 100-ms tick. Injuries, full officiating, many violations and team-foul bonus rules are absent. |
 | Player data | Canonical NBA player identities, imported history, current daily-roster snapshot, derived profiles and 30 team asset mappings are in PostgreSQL/repository. Current roster coverage is 526/526 profiles. | Profile ratings are estimates. Twelve current players have no observed historical statistical sample. Rights to source records and logo redistribution remain unverified. |
 | Persistence | PostgreSQL transactions persist ordered events, match snapshot/state, box-score projection, result and standings updates. Unique `(match_id, sequence)` and unique `event_id` constraints exist. | No verified off-host backup/restore. No demonstrated production database restore or failover. |
-| API and observer | Read-only JSON, replay and SSE routes; loopback server and a static observer page. Core routes returned HTTP 200 at the last check. | SSE queries PostgreSQL about once per second. No WebSocket/broker, public HTTPS endpoint, Next.js app, or user-facing load evidence. |
+| API and observer | Read-only JSON, replay and SSE routes; loopback server and the existing static observer page. The Python API serves `frontend/public/index.html` at `/`. | SSE queries PostgreSQL about once per second. The new Next.js app is separate, not wired to the API, and not deployed. No WebSocket/broker, public HTTPS endpoint, or user-facing load evidence. |
+| Next.js frontend | Next.js 16.5.1 App Router; strict TypeScript; regular CSS and CSS Modules; GSAP installed. Production build, lint, type-check, and package import verified. | The root is intentionally blank and white. It has no product UI, API integration, production deployment, or additional data/visualization libraries. Existing Python-served observer files and team assets are preserved. |
 | Competition | Regular-season standings update from completed simulated results. | NBA Cup, Play-In, playoff series, season completion, full tiebreakers, suspensions, and multi-world competition progression are not implemented. |
 | Operations | Systemd restarts services; live process/host state and one idle host reboot were checked. | No alerting/SLOs, central log setup, tested rollback, complete secrets-management review, or restore-tested backup policy. |
+
+## Frontend foundation
+
+The Next.js app lives in the existing `frontend/` directory; no second frontend
+directory was created. That directory had no JavaScript package manifest or
+lockfile, so npm was used. The app is an independent observer foundation and
+does not call the production API. `src/app/layout.tsx` provides the root layout,
+`src/app/page.tsx` renders an empty main canvas, `src/app/globals.css` supplies
+the reset and white background, and `src/app/page.module.css` demonstrates CSS
+Modules. The production build output for `/` contains only the empty `<main>`
+canvas and no starter or product interface.
+
+The existing files in `public/` were intentionally preserved. In particular,
+the Python API serves `public/index.html` at its `/` route and serves its CSS,
+JavaScript, and NBA assets from that directory. Removing or relocating them
+would break the current observer service. They are not imported by the new
+Next.js app; no existing API service or production component was changed.
+
+| Dependency | Version verified | Purpose |
+|---|---:|---|
+| `next` | 16.5.1 | App Router, production build and server |
+| `react`, `react-dom` | 19.3.1 | Next.js rendering runtime |
+| `typescript` | 6.0.3 | Strict type checking; pinned below the current Next ESLint config peer limit |
+| `gsap` | 3.15.1 | Future animation work; installed but not used to animate the blank page |
+| `eslint`, `eslint-config-next` | 10.16.0, 16.5.1 | Linting the Next app and configuration |
+
+`next-env.d.ts` is generated by Next and ignored. `npm run typecheck` runs
+`next typegen && tsc --noEmit` so route types exist before the TypeScript check.
+The lint scope excludes `public/` because those legacy files are served by the
+Python observer and are not part of the new TypeScript app. No Tailwind package,
+configuration, plugin, or style was added.
+
+### Optional libraries to consider later (not installed)
+
+| Package | What it does / why it may help | Essential? | Install command |
+|---|---|---|---|
+| `@tanstack/react-query` | Caches, retries, and synchronizes client-side API state when interactive live data is added. | Optional; useful once client components fetch world state. | `npm install @tanstack/react-query` |
+| `zod` | Runtime validation for API responses and frontend data boundaries. | Optional; recommended before relying on live API payloads. | `npm install zod` |
+| `date-fns` | Date arithmetic and formatting beyond native `Intl.DateTimeFormat`. | Optional; native `Intl` is enough for simple display. | `npm install date-fns` |
+| `recharts` | React charts for future team/player statistics and historical comparisons. | Optional; add only after chart requirements are defined. | `npm install recharts` |
+| `lucide-react` | Consistent React icon components if a later interface needs icons. | Optional; no icons are needed in this foundation. | `npm install lucide-react` |
+
+GSAP is already installed for animation. No additional animation library is
+recommended or installed.
 
 ### Live production status (2026-12-08 23:49:58 UTC)
 
@@ -242,7 +289,59 @@ That record is not proof of on-time automatic tip-off: its fixture tip-off is
 schema also has no creation time, so the database cannot tell whether it was
 started late or deliberately inserted as an already-due validation fixture.
 The source `start_fixture` insert does not set `started_at`. Regular-season
-standings remained 0-0 for all 30 teams.
+standings remained 0-0 for all 30 teams at that sample.
+
+#### First regular-season match follow-up (2026-12-09)
+
+The user-provided time `2026-12-09 01:04 +01:00` is `00:04 UTC`, before the
+fixture's `00:30 UTC` tip-off. At the first new production sample, PostgreSQL
+time was `00:07:33.678903Z`, the persisted world clock was
+`00:07:33.269319Z`, and fixture
+`9190724c8fa8e57cb36e0f1dacd667a3` was still `scheduled`; its
+`due_by_db_now` check was false, with no match row or events. It was not
+overdue at that point.
+
+At `00:39:41.812756Z`, after its scheduled tip-off, the same fixture and match
+were both `finished`. The fixture had `completed_at=00:33:59.442621Z`; the
+match had `finished_at=updated_at=00:33:59.442621Z`, period 4, and result
+`{"home_points":73,"away_points":76,"periods_played":4}`. The final row's
+`started_at` remains NULL. Its first event was committed at
+`00:30:00.473099Z`, and its final event at `00:33:59.442621Z`.
+
+The 2,115 event rows cover sequences 1-2,115, with 2,115 distinct event IDs
+and sequences. The final snapshot, score, and event totals persisted. The
+`advance_match` source path transactionally stores each possession's snapshot,
+events, and box-score projection, but the live observer did not sample every
+intermediate possession during this particular game. The fixture schema has
+no general `updated_at` field; `completed_at` is its recorded terminal
+timestamp. The match schema does have `updated_at`.
+
+The persisted player box-score totals were:
+
+| Team | Players | Points | FG | 3P | FT | Rebounds | Assists | Turnovers | Minutes (seconds) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| BKN | 18 | 76 | 26/92 | 12/50 | 12/14 | 66 | 14 | 17 | 14,400 |
+| MIA | 17 | 73 | 21/78 | 13/50 | 18/22 | 61 | 12 | 22 | 14,400 |
+
+These points matched the match result and updated standings: BKN 1-0 with
+76 PF/73 PA; MIA 0-1 with 73 PF/76 PA. This verifies autonomous completion
+and standings updates for this first regular-season game.
+
+No worker or coordinator journal entries were present from `00:25Z` onward.
+At `00:39:36.945635Z`, the worker heartbeat was fresh with detail
+`worker polling`; at `00:39:41.297438Z`, the coordinator heartbeat was fresh
+with detail `world clock advanced`. The fixture's transient claim fields were
+cleared on transition to `running`, and no claim-history table exists, so an
+exact `claimed_at` is not retained. The worker code polls due fixtures, starts
+them, then writes a `started <fixture_id>` heartbeat; only the final `worker
+polling` heartbeat was captured. The database transition and first event after
+the due time establish the autonomous start; all production inspections were
+read-only, and no manual start was issued.
+
+At the same `00:40Z` sample, the next fixture PHI-IND
+(`43a8e643401127416c7b03a9f87456b6`) remained scheduled for `01:00Z`, and
+NOP-WAS remained scheduled for `01:30Z`; neither was due yet. Their automatic
+pickup was not verified by this sample.
 
 #### Automation status
 
@@ -933,3 +1032,77 @@ for what is deployed and which sample setup instructions are safe/current.
   updates box scores/standings, and marks its fixture finished. Then implement
   and test lifecycle observability and fair due-work/backlog handling in a
   disposable environment before enabling additional production workers.
+
+### 2026-12-09 - First regular-season match production verification
+
+- **Task:** Verify whether MIA-BKN fixture
+  `9190724c8fa8e57cb36e0f1dacd667a3` started and completed autonomously after
+  its scheduled 00:30 UTC tip-off, without manual starts or production writes.
+- **Completion timestamp:** 2026-12-09T00:57:12Z; the final match/database
+  snapshot was taken at 00:40:27Z.
+- **Implementation:** Documentation-only update. Preserved the prior
+  2026-12-08 runtime audit and added the actual due-time comparison, completed
+  match timestamps, event integrity, box-score totals, standings, log and
+  heartbeat observations, and the next fixture's then-future status.
+- **Git status:** Branch `main`; this entry is included in the commit pushed
+  to `origin/main` with the frontend foundation. The deployed application
+  source remains
+  `507e4cdfba2ae80cf3de75c922366b554c234a76`.
+- **Infrastructure:** Read-only SSM commands and PostgreSQL `SELECT`s only.
+  No match, fixture, database, service, or production monitor was modified or
+  stopped.
+- **Verification:** At 00:07:33.678903Z, database time was before tip-off and
+  the MIA-BKN fixture was `scheduled`, with no match or events. At
+  00:39:41.812756Z, the fixture and match were `finished`, 76-73 BKN, period
+  4. Completion was 00:33:59.442621Z; the first event was at
+  00:30:00.473099Z. The match had 2,115 ordered events with unique IDs and
+  sequences. Box-score points and 1-0/0-1 standings matched the result.
+  Worker and coordinator heartbeats were fresh; journals contained no entries
+  from 00:25Z onward.
+- **Outcome:** The first regular-season production fixture started and
+  completed without manual intervention, and standings were updated. The
+  `started_at` field remains NULL because the start insert does not set it.
+  Claim timestamps are transient and no claim-history record exists.
+- **Outstanding issues:** The next PHI-IND fixture was scheduled for 01:00Z
+  and not yet due at the final sample; its autonomous pickup is not established
+  here. Active-match recovery, multi-day unattended operation, and automatic
+  competition-round progression remain unverified or unimplemented.
+- **Next action:** Verify PHI-IND at its natural tip-off, then add a persisted
+  match start timestamp and improve lifecycle observability without changing
+  production data.
+
+### 2026-12-09 - Minimal Next.js frontend foundation
+
+- **Task:** Set up the existing `frontend/` directory with a strict TypeScript
+  Next.js App Router foundation and GSAP, leaving the page blank and white.
+- **Completion timestamp:** 2026-12-09T00:57:12Z.
+- **Implementation:** Added the `frontend/package.json` manifest and lockfile,
+  Next App Router layout/page, global reset and CSS Module, strict TypeScript
+  configuration, ESLint flat config, and frontend-local generated-file
+  ignores. Installed Next.js 16.5.1, React 19.3.1, TypeScript 6.0.3, GSAP
+  3.15.1, ESLint 10.16.0, and `eslint-config-next` 16.5.1. Next generated
+  `AGENTS.md`; `next-env.d.ts` is ignored and generated by Next.
+- **Git status:** Branch `main`; frontend and handoff changes are included in
+  the revision at Git `HEAD`, pushed to `origin/main`. The deployed application
+  remains at source commit `507e4cdfba2ae80cf3de75c922366b554c234a76`; the
+  Next app is not deployed.
+- **Infrastructure:** No production services, APIs, simulation code, database,
+  or current read-only production monitor were changed or stopped. The new
+  Next app has no API integration. The existing public HTML/CSS/JavaScript
+  observer and NBA assets remain in place because the Python API serves them.
+- **Verification:** `npm run build` passed and generated only static `/` and
+  `/_not-found` routes; the generated root HTML contains an empty `<main>`.
+  `npm run lint` and `npm run typecheck` passed. `next typegen` runs before
+  TypeScript checking. The GSAP import resolved and exposed `gsap.to`; checks
+  found no Tailwind packages or configuration. `npm ls --depth=0` resolved all
+  dependencies and npm reported zero vulnerabilities.
+- **Outcome:** The Next.js root is a clean white canvas with a root layout,
+  App Router page, global CSS reset, and CSS Module. No dashboard, navigation,
+  mock data, or production API integration was created.
+- **Outstanding issues:** No product UI or API client exists by design.
+  `frontend/public/` still contains the separate legacy static observer, which
+  remains necessary for the Python API's `/` route.
+- **Next action:** Keep this foundation unchanged until a separate product-UI
+  task defines the observer experience and data/API boundaries. Consider the
+  optional packages listed under Frontend foundation only when those needs are
+  approved.
