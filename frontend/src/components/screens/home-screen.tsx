@@ -78,7 +78,7 @@ export function HomeScreen() {
   const [requestedRound, setRequestedRound] = useState<number | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<GameStatus | "all">("all");
   const standingsResource = useApiResource<ApiStandingsResponse>("/standings");
-  const worldResource = useApiResource<ApiWorldDto>("/world", 3000);
+  const worldResource = useApiResource<ApiWorldDto>("/world", 15_000);
   const roundCount = Math.max(1, worldResource.data?.round_count ?? 1);
   const selectedRound =
     requestedRound ??
@@ -88,11 +88,12 @@ export function HomeScreen() {
   const gamesPath = worldResource.data?.current_season_id
     ? `/fixtures?season_id=${encodeURIComponent(worldResource.data.current_season_id)}&round_number=${selectedRound}&limit=100`
     : null;
-  const gamesResource = useApiResource<ApiPage<ApiFixtureDto>>(gamesPath, 3000);
-  const reloadGames = gamesResource.reload;
-  const reloadWorld = worldResource.reload;
+  const gamesResource = useApiResource<ApiPage<ApiFixtureDto>>(gamesPath, 15_000);
   const activityResource = useApiResource<WorldActivityResponse>("/world/activity?limit=10");
   const [streamedActivity, setStreamedActivity] = useState<WorldActivity[]>([]);
+  const [matchUpdates, setMatchUpdates] = useState<
+    Record<string, { homeScore?: number; awayScore?: number; status?: GameStatus }>
+  >({});
   const [isActivityStreamLive, setIsActivityStreamLive] = useState(false);
   const activityItems = useMemo(() => {
     const items = new Map<number, WorldActivity>();
@@ -108,28 +109,45 @@ export function HomeScreen() {
     const source = new EventSource(
       apiUrl(`/world/stream?after=${activityResource.data.stream_cursor}`),
     );
-    let refreshTimer: number | undefined;
     source.onopen = () => setIsActivityStreamLive(true);
     source.onerror = () => setIsActivityStreamLive(false);
     source.addEventListener("world_activity", (event) => {
       const message = JSON.parse((event as MessageEvent<string>).data) as WorldActivity;
       setStreamedActivity((items) => [...items, message].slice(-20));
-      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => {
-        reloadWorld();
-        reloadGames();
-      }, 250);
+      if (!message.match_id || !message.payload.match_state) return;
+      const matchState = message.payload.match_state;
+      setMatchUpdates((updates) => ({
+        ...updates,
+        [message.match_id]: {
+          homeScore: matchState.home_points ?? updates[message.match_id]?.homeScore,
+          awayScore: matchState.away_points ?? updates[message.match_id]?.awayScore,
+          status: message.type === "match.started"
+            ? "live"
+            : message.type === "match.finished"
+              ? "final"
+              : updates[message.match_id]?.status,
+        },
+      }));
     });
     return () => {
       source.close();
-      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
     };
-  }, [activityResource.data, reloadGames, reloadWorld]);
+  }, [activityResource.data]);
 
   const dayGames = useMemo(
-    () =>
-      gamesResource.data?.data.map((fixture) => mapApiFixture(fixture)) ?? [],
-    [gamesResource.data],
+    () => gamesResource.data?.data.map((fixture) => {
+      const game = mapApiFixture(fixture);
+      const update = matchUpdates[game.id];
+      return update
+        ? {
+            ...game,
+            homeScore: update.homeScore ?? game.homeScore,
+            awayScore: update.awayScore ?? game.awayScore,
+            status: update.status ?? game.status,
+          }
+        : game;
+    }) ?? [],
+    [gamesResource.data, matchUpdates],
   );
   const filteredGames =
     selectedFilter === "all"

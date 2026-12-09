@@ -17,7 +17,7 @@ import layoutStyles from "@/components/fixture-list-layout.module.css";
 
 export function ResultsScreen() {
   const [requestedRound, setRequestedRound] = useState<number | null>(null);
-  const worldResource = useApiResource<ApiWorldDto>("/world", 3000);
+  const worldResource = useApiResource<ApiWorldDto>("/world", 15_000);
   const roundCount = Math.max(1, worldResource.data?.round_count ?? 1);
   const selectedRound =
     requestedRound ??
@@ -27,7 +27,7 @@ export function ResultsScreen() {
   const fixturesPath = worldResource.data?.current_season_id
     ? `/fixtures?status=finished&season_id=${encodeURIComponent(worldResource.data.current_season_id)}&round_number=${selectedRound}&limit=100`
     : null;
-  const resource = useApiResource<ApiPage<ApiFixtureDto>>(fixturesPath, 3000);
+  const resource = useApiResource<ApiPage<ApiFixtureDto>>(fixturesPath);
   const completedGames =
     resource.data?.data.map((fixture) => mapApiFixture(fixture)) ?? [];
 
