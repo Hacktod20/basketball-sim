@@ -17,13 +17,28 @@ export interface ApiPage<T> {
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly retryAfterMs: number | undefined;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    retryAfterMs?: number,
+  ) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
     this.code = code;
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+function parseRetryAfter(value: string | null): number | undefined {
+  if (!value?.trim()) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const timestamp = Date.parse(value);
+  return Number.isNaN(timestamp) ? undefined : Math.max(0, timestamp - Date.now());
 }
 
 export async function fetchApi<T>(
@@ -43,6 +58,9 @@ export async function fetchApi<T>(
       response.status,
       body?.error?.code ?? "request_failed",
       body?.error?.message ?? `API request failed (${response.status})`,
+      response.status === 429
+        ? parseRetryAfter(response.headers.get("Retry-After"))
+        : undefined,
     );
   }
   return response.json() as Promise<T>;
@@ -79,12 +97,15 @@ export function useApiResource<T>(
     }
     let active = true;
     let requestInFlight = false;
+    let retryAfterUntil = 0;
+    let retryTimer: number | undefined;
     const controller = new AbortController();
     const load = () => {
-      if (requestInFlight) return;
+      if (requestInFlight || Date.now() < retryAfterUntil) return;
       requestInFlight = true;
       fetchApi<T>(path, controller.signal)
         .then((data) => {
+          retryAfterUntil = 0;
           if (active) {
             setState({ path, data, error: undefined, isLoading: false });
           }
@@ -100,6 +121,13 @@ export function useApiResource<T>(
             error: cause instanceof Error ? cause.message : "API request failed",
             isLoading: false,
           }));
+          if (cause instanceof ApiRequestError && cause.retryAfterMs !== undefined) {
+            retryAfterUntil = Date.now() + cause.retryAfterMs;
+            retryTimer = window.setTimeout(() => {
+              retryTimer = undefined;
+              load();
+            }, cause.retryAfterMs);
+          }
         })
         .finally(() => {
           requestInFlight = false;
@@ -113,6 +141,7 @@ export function useApiResource<T>(
       active = false;
       controller.abort();
       if (intervalId !== undefined) window.clearInterval(intervalId);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
   }, [path, refreshIntervalMs, revision]);
 
