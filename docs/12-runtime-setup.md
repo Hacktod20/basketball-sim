@@ -173,8 +173,7 @@ reviewing the target branch and confirming the checkout is clean:
 ```bash
 cd /opt/basketball-sim
 git pull --ff-only origin main
-sudo -u basketball_sim \
-  /opt/basketball-sim/.venv/bin/pip install --no-deps /opt/basketball-sim
+sudo /opt/basketball-sim/.venv/bin/pip install --no-deps /opt/basketball-sim
 sudo systemctl restart basketball-sim-world basketball-sim-worker@1 \
   basketball-sim-api
 ```
