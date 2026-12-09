@@ -15,7 +15,7 @@ current state and keep the older document as historical context.
 
 | Item | Verified state |
 |---|---|
-| Last updated | 2026-12-09T11:46:28Z. Basketball is live on temporary HTTPS domains; SimSoccer's temporary-domain switch is still awaiting its origin DNS TXT record and CloudFront deployment. |
+| Last updated | 2026-12-09T12:04:18Z. Basketball and SimSoccer temporary HTTPS domains are deployed and verified. |
 | Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). |
 | Deployed code | Basketball deployment commit `1522b3f6655928dc82b6361ad1925e74860b14b1`. |
 | Deployment status | EC2 `i-06cc16e0a6cdf58a6` is running in `us-east-1` with Elastic IP `34.200.24.76`. PostgreSQL, coordinator, worker@1, API, NGINX, Next.js frontend, and `certbot-renew.timer` are active. NGINX serves the temporary HTTPS names and retains the legacy host configuration. |
@@ -24,9 +24,9 @@ current state and keep the older document as historical context.
 | Infrastructure | AWS account `611491981409`, region `us-east-1`; EC2 `i-06cc16e0a6cdf58a6`, `t3a.medium`, Amazon Linux 2023.12.20261204. PostgreSQL and application processes run on this one host. |
 | Current runtime clock setting | `BASKETBALL_SIM_TIME_SCALE=60` in the active services. This is accelerated relative to the intended real-world-paced world; it is not broadcast-time accurate. |
 | Frontend | `frontend/` uses Next.js 16.5.1 App Router and real `/api/v1` data. The production build was rebuilt with `NEXT_PUBLIC_API_BASE_URL=https://api.basketball.muizdev.xyz`. |
-| Most recently completed task | Deployed Basketball's temporary HTTPS domains, exact-origin CORS, updated API package, and production frontend. |
-| Outstanding work | `uselog.xyz` remains outside this deployment and was not changed. SimSoccer still serves its existing names; its ACM viewer certificate is issued, but the origin TLS certificate and new CloudFront distribution are not yet deployed. |
-| Exact next action | Add the pending DNS TXT record for `_acme-challenge.origin.simsoccer.muizdev.xyz` provided in the handoff, then notify the operator so origin TLS validation and the remaining SimSoccer deployment can continue. |
+| Most recently completed task | Deployed and verified Basketball's EC2 HTTPS domains and SimSoccer's temporary CloudFront domains. |
+| Outstanding work | `uselog.xyz` remains on registrar `clientHold`; neither it nor the `muizdev.xyz` apex was changed. SimSoccer's domains route correctly, but its API reports `WAITING_FOR_SEASON` because there are no active leagues in PostgreSQL. |
+| Exact next action | No DNS action remains for the temporary `muizdev.xyz` hostnames. If SimSoccer data should be populated, handle league/season bootstrap separately; do not seed production data as part of this domain migration. Revisit legacy aliases only after the registrar clears `uselog.xyz`'s hold. |
 
 ### Quick operational access
 
@@ -1040,14 +1040,29 @@ for what is deployed and which sample setup instructions are safe/current.
   prior source revision `4da8b32`, reinstall the package, rebuild the frontend
   with its prior API URL, and restart only the API/frontend and NGINX services.
   The world coordinator and match worker remained active throughout deployment.
-- **SimSoccer continuation:** The viewer ACM certificate in `us-east-1` is now
-  `ISSUED`, and both validation records resolve. Its production database and
-  config were backed up to
-  `/var/backups/simsoccer/domain-migration-20261209T114252Z`; the match table
-  had no rows at the pre-change check. SimSoccer has not yet been switched.
-  Its DNS-01 origin certificate request is waiting for the TXT record shown in
-  the current operator handoff. Do not execute the CloudFormation change set
-  until the user explicitly approves it.
+- **SimSoccer continuation, completed:** The production database and config
+  were backed up to `/var/backups/simsoccer/domain-migration-20261209T114252Z`;
+  the match table had no rows at the pre-change check. After the user added
+  the DNS-01 challenge and explicitly approved the prepared change set,
+  Certbot issued the origin certificate (valid through 2027-03-09), and
+  CloudFront distribution `EW2FWZLUM3XZE` deployed at
+  `d27264f8ctfoit.cloudfront.net`. SimSoccer source commit
+  `a0366fdf442fbc4360c0a29fe9e6db1a134e88db` is deployed. The CNAME records
+  `simsoccer.muizdev.xyz` and `api.simsoccer.muizdev.xyz` both point to that
+  distribution; `origin.simsoccer.muizdev.xyz` remains an A record to
+  `16.16.22.41`. Authoritative nameservers and public resolvers returned the
+  expected CNAMEs. The site and API return valid HTTPS responses; API health
+  returned HTTP 200, CORS preflight returned HTTP 204 with the exact site
+  origin, and the browser loaded the site and received HTTP 200 from
+  `/api/world/overview`. CloudFront's target supplies A and AAAA answers; no
+  explicit AAAA records were added. IPv6 reachability was not independently
+  tested because this verification environment has no outbound IPv6 route.
+  Production service logs show PostgreSQL and Redis checks passed, existing
+  migrations applied, and the supervised API, coordinator, and worker
+  started. The world overview reports `WAITING_FOR_SEASON`, with
+  `degradedReason: "No active leagues found in PostgreSQL."`; no league or
+  season was seeded. The temporary domain migration did not change `uselog.xyz`
+  or the `muizdev.xyz` apex.
 
 ### 2026-12-09 - Deploy live API platform and frontend foundation
 
