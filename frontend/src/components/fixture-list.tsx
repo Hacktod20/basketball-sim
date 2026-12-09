@@ -11,13 +11,7 @@ interface TeamResult {
   score: number | undefined;
 }
 
-function FixtureRow({
-  game,
-  showDateInsteadOfFinished,
-}: {
-  game: Game;
-  showDateInsteadOfFinished: boolean;
-}) {
+function FixtureRow({ game }: { game: Game }) {
   const home = game.homeTeam;
   const away = game.awayTeam;
 
@@ -28,13 +22,11 @@ function FixtureRow({
     { team: home, score: game.homeScore },
   ].sort((first, second) => (second.score ?? -1) - (first.score ?? -1));
   const statusLabel =
-    game.status === "final" && showDateInsteadOfFinished
-      ? game.dateLabel
-      : game.status === "final"
-        ? "Finished"
-        : game.status === "live"
-          ? "Live"
-          : "Scheduled";
+    game.status === "final"
+      ? "Finished"
+      : game.status === "live"
+        ? "Live"
+        : "Scheduled";
   const liveMinute = game.status === "live" ? getLiveMinute(game) : undefined;
 
   const content = (
@@ -97,13 +89,11 @@ export function FixtureList({
   emptyTitle,
   emptyMessage = "Try another date or filter.",
   groupByDate = true,
-  showDateInsteadOfFinished = false,
 }: {
   games: Game[];
   emptyTitle: string;
   emptyMessage?: string;
   groupByDate?: boolean;
-  showDateInsteadOfFinished?: boolean;
 }) {
   if (games.length === 0) {
     return (
@@ -123,11 +113,7 @@ export function FixtureList({
     return (
       <div className={styles.list}>
         {games.map((game) => (
-          <FixtureRow
-            game={game}
-            key={game.id}
-            showDateInsteadOfFinished={showDateInsteadOfFinished}
-          />
+          <FixtureRow game={game} key={game.id} />
         ))}
       </div>
     );
@@ -140,11 +126,7 @@ export function FixtureList({
           <h2 className={styles.groupHeading}>{dateGames[0]?.dateLabel}</h2>
           <div className={styles.list}>
             {dateGames.map((game) => (
-              <FixtureRow
-                game={game}
-                key={game.id}
-                showDateInsteadOfFinished={showDateInsteadOfFinished}
-              />
+              <FixtureRow game={game} key={game.id} />
             ))}
           </div>
         </section>

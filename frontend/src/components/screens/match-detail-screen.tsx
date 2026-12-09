@@ -7,6 +7,8 @@ import { ScreenSkeleton, SectionSkeleton } from "@/components/screen-skeleton";
 import { TeamMark } from "@/components/team-mark";
 import { apiUrl, fetchApi, useApiResource } from "@/lib/api-client";
 import {
+  addDateKeyDays,
+  dateKeyInTimeZone,
   mapApiFixture,
   type ApiBoxScoreResponse,
   type ApiMatchEvent,
@@ -21,7 +23,19 @@ import { useUserTimeZone } from "@/lib/use-user-time-zone";
 
 import styles from "./match-detail-screen.module.css";
 
-type MatchTab = "Summary" | "Player stats" | "Team stats" | "Play-by-play";
+type MatchTab = "Summary" | "Player stats" | "Team stats" | "Match history";
+
+type LeadTrend = "widened" | "narrowed" | "changed" | "steady" | "tied";
+
+interface MatchHistoryPlay {
+  eventId: string;
+  period: number;
+  awayScore: number;
+  homeScore: number;
+  leaderId: string | null;
+  leadMargin: number;
+  leadTrend: LeadTrend;
+}
 
 interface TeamStatistics {
   fieldGoals: string;
@@ -45,16 +59,24 @@ const EMPTY_BOX_SCORE: ApiBoxScoreResponse["data"] = [];
 
 function formatGameDateTime(game: Game, timeZone: string) {
   const date = new Date(game.tipoffAt);
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
+  const dateKey = dateKeyInTimeZone(date, timeZone);
+  const todayKey = dateKeyInTimeZone(new Date(), timeZone);
+  const dateLabel =
+    dateKey === todayKey
+      ? "Today"
+      : dateKey === addDateKeyDays(todayKey, 1)
+        ? "Tomorrow"
+        : new Intl.DateTimeFormat("en-US", {
+            month: "numeric",
+            day: "numeric",
+            timeZone,
+          }).format(date);
+  const timeLabel = new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
-    timeZoneName: "short",
     timeZone,
   }).format(date);
+  return `${dateLabel} at ${timeLabel}`;
 }
 
 function gameFromSnapshot(
@@ -81,11 +103,6 @@ function gameFromSnapshot(
       period_scores: match.period_scores,
     },
   }, timeZone);
-}
-
-function formatClock(seconds: number) {
-  const safe = Math.max(0, seconds);
-  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
 
 function formatMinutes(seconds: number) {
@@ -135,52 +152,61 @@ function buildTeamStatistics(
   };
 }
 
-function describeEvent(
-  event: ApiMatchEvent,
-  players: ApiBoxScoreResponse["data"],
-): string {
-  const playerName =
-    players.find((player) => player.player_id === event.player_id)?.player_name ??
-    event.player_id ??
-    "Player";
-  const outgoingName =
-    players.find(
-      (player) => player.player_id === event.details.outgoing_player_id,
-    )?.player_name ?? event.details.outgoing_player_id ?? "player";
-  switch (event.event_type) {
-    case "GAME_STARTED":
-      return "Game started";
-    case "PERIOD_STARTED":
-      return event.details.period_kind === "overtime"
-        ? "Overtime started"
-        : `Period ${event.period} started`;
-    case "PERIOD_ENDED":
-      return `Period ${event.period} ended`;
-    case "OVERTIME_STARTED":
-      return "Overtime started";
-    case "SHOT_MADE":
-      return `${playerName} made a ${event.points}-point shot`;
-    case "SHOT_MISSED":
-      return `${playerName} missed a shot`;
-    case "FREE_THROW_MADE":
-      return `${playerName} made a free throw`;
-    case "FREE_THROW_MISSED":
-      return `${playerName} missed a free throw`;
-    case "REBOUND":
-      return `${playerName} grabbed a ${event.details.rebound_type ?? ""} rebound`;
-    case "TURNOVER":
-      return `${playerName} turned the ball over`;
-    case "FOUL_CALLED":
-      return `Foul called on ${playerName}`;
-    case "SUBSTITUTION":
-      return `${playerName} entered for ${outgoingName}`;
-    case "PLAYER_FOULED_OUT":
-      return `${playerName} fouled out`;
-    case "GAME_FINAL":
-      return "Final result recorded";
-    default:
-      return event.event_type.toLowerCase().replaceAll("_", " ");
+function buildMatchHistory(
+  events: ApiMatchEvent[],
+  awayTeamId: string,
+  homeTeamId: string,
+): MatchHistoryPlay[] {
+  let awayScore = 0;
+  let homeScore = 0;
+  let previousLeaderId: string | null = null;
+  let previousMargin = 0;
+  const history: MatchHistoryPlay[] = [];
+
+  for (const event of events) {
+    if (event.points <= 0 || event.period <= 0 || !event.team_id) continue;
+    if (event.team_id === awayTeamId) {
+      awayScore += event.points;
+    } else if (event.team_id === homeTeamId) {
+      homeScore += event.points;
+    } else {
+      continue;
+    }
+
+    const leadMargin = Math.abs(awayScore - homeScore);
+    const leaderId =
+      awayScore > homeScore
+        ? awayTeamId
+        : homeScore > awayScore
+          ? homeTeamId
+          : null;
+    let leadTrend: LeadTrend;
+    if (leaderId === null) {
+      leadTrend = "tied";
+    } else if (previousLeaderId !== null && leaderId !== previousLeaderId) {
+      leadTrend = "changed";
+    } else if (leadMargin > previousMargin) {
+      leadTrend = "widened";
+    } else if (leadMargin < previousMargin) {
+      leadTrend = "narrowed";
+    } else {
+      leadTrend = "steady";
+    }
+
+    history.push({
+      eventId: event.event_id,
+      period: event.period,
+      awayScore,
+      homeScore,
+      leaderId,
+      leadMargin,
+      leadTrend,
+    });
+    previousLeaderId = leaderId;
+    previousMargin = leadMargin;
   }
+
+  return history;
 }
 
 function TeamBlock({ team }: { team: Team }) {
@@ -395,6 +421,30 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
     () => awayTeam ? buildTeamStatistics(boxScore, awayTeam.id) : undefined,
     [boxScore, awayTeam],
   );
+  const history = useMemo(
+    () => awayTeam && homeTeam
+      ? buildMatchHistory(events, awayTeam.id, homeTeam.id)
+      : [],
+    [awayTeam, events, homeTeam],
+  );
+  const historyPeriods = useMemo(() => {
+    const periods = new Set<number>();
+    for (const period of game?.periods ?? []) {
+      if (period.period > 0) periods.add(period.period);
+    }
+    for (const event of events) {
+      if (event.period > 0) periods.add(event.period);
+    }
+    if (game?.period && game.period > 0) periods.add(game.period);
+    return [...periods].sort((first, second) => first - second);
+  }, [events, game]);
+  const [selectedHistoryPeriod, setSelectedHistoryPeriod] = useState<number>();
+  const activeHistoryPeriod = historyPeriods.includes(selectedHistoryPeriod ?? -1)
+    ? selectedHistoryPeriod
+    : historyPeriods[historyPeriods.length - 1];
+  const periodHistory = history.filter(
+    (play) => play.period === activeHistoryPeriod,
+  );
   const [activeTab, setActiveTab] = useState<MatchTab>("Summary");
 
   useEffect(() => {
@@ -523,7 +573,9 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
       </div>
 
       <nav className={styles.mainTabs} aria-label="Match sections">
-        {(["Summary", "Player stats", "Team stats", "Play-by-play"] as const).map((tab) => (
+        {(
+          ["Summary", "Player stats", "Team stats", "Match history"] as const
+        ).map((tab) => (
           <button
             className={`${styles.mainTab} ${activeTab === tab ? styles.mainTabActive : ""}`}
             key={tab}
@@ -669,24 +721,82 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
         </section>
       )}
 
-      {activeTab === "Play-by-play" && (
-        <section className={styles.playByPlay} aria-label="Ordered play-by-play">
+      {activeTab === "Match history" && (
+        <section className={styles.matchHistory} aria-label="Match history">
           {eventsResource.error ? (
             <p className={styles.statsDataMessage} role="alert">{eventsResource.error}</p>
           ) : eventsResource.isLoading ? (
             <SectionSkeleton rows={6} />
-          ) : events.length ? (
+          ) : historyPeriods.length ? (
             <>
               {loadError && <p className={styles.statsDataMessage} role="alert">{loadError}</p>}
-              <ol className={styles.eventList}>
-                {events.map((event) => (
-                  <li className={styles.eventRow} key={event.event_id}>
-                    <time>{getLivePeriodName(event.period)} · {formatClock(event.game_clock_remaining_seconds)}</time>
-                    <span>{describeEvent(event, boxScore)}</span>
-                    {event.points > 0 && <strong>+{event.points}</strong>}
-                  </li>
+              <div className={styles.historyHeading}>
+                <h2>Point by point</h2>
+                <span>Lead advantage</span>
+              </div>
+              <div
+                className={styles.historyPeriods}
+                role="group"
+                aria-label="Choose a quarter"
+              >
+                {historyPeriods.map((period) => (
+                  <button
+                    className={`${styles.historyPeriod} ${period === activeHistoryPeriod ? styles.historyPeriodActive : ""}`}
+                    key={period}
+                    type="button"
+                    aria-pressed={period === activeHistoryPeriod}
+                    onClick={() => setSelectedHistoryPeriod(period)}
+                  >
+                    {getLivePeriodName(period)}
+                  </button>
                 ))}
-              </ol>
+              </div>
+              {periodHistory.length ? (
+                <ol
+                  className={styles.historyList}
+                  aria-label={`${getLivePeriodName(activeHistoryPeriod)} score history`}
+                >
+                  {periodHistory.map((play) => {
+                    const leadingTeam =
+                      play.leaderId === awayTeam.id
+                        ? awayTeam
+                        : play.leaderId === homeTeam.id
+                          ? homeTeam
+                          : undefined;
+                    const leadClass =
+                      play.leadTrend === "widened"
+                        ? styles.historyLeadWidened
+                        : play.leadTrend === "narrowed"
+                          ? styles.historyLeadNarrowed
+                          : play.leadTrend === "changed"
+                            ? styles.historyLeadChanged
+                            : "";
+                    return (
+                      <li
+                        className={styles.historyRow}
+                        key={play.eventId}
+                        aria-label={`${getLivePeriodName(play.period)}. ${awayTeam.name} ${play.awayScore}, ${homeTeam.name} ${play.homeScore}. ${leadingTeam ? `${leadingTeam.name} leads by ${play.leadMargin} points.` : "Game tied."}`}
+                      >
+                        <span className={styles.historyScore} aria-hidden="true">
+                          <strong className={play.leaderId === awayTeam.id ? styles.historyScoreLeader : ""}>
+                            {play.awayScore}
+                          </strong>
+                          <span>-</span>
+                          <strong className={play.leaderId === homeTeam.id ? styles.historyScoreLeader : ""}>
+                            {play.homeScore}
+                          </strong>
+                        </span>
+                        <span className={`${styles.historyLead} ${leadClass}`} aria-hidden="true">
+                          <strong>{leadingTeam ? `+${play.leadMargin}` : "TIE"}</strong>
+                          {leadingTeam && <small>{leadingTeam.abbreviation}</small>}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <p className={styles.statsDataMessage}>No scoring plays in this quarter yet.</p>
+              )}
               {nextEventCursor !== null && (
                 <button
                   className={styles.loadMore}
@@ -694,12 +804,12 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
                   disabled={loadingMore}
                   onClick={() => void loadMoreEvents()}
                 >
-                  {loadingMore ? "Loading events…" : "Load more play-by-play"}
+                  {loadingMore ? "Loading history…" : "Load more history"}
                 </button>
               )}
             </>
           ) : (
-            <p className={styles.statsDataMessage}>Play-by-play will appear when the match starts.</p>
+            <p className={styles.statsDataMessage}>Match history will appear when the game starts.</p>
           )}
         </section>
       )}

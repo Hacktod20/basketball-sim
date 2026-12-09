@@ -94,7 +94,6 @@ export function ResultsScreen() {
                 : "Choose another date to browse completed games."
             }
             groupByDate={false}
-            showDateInsteadOfFinished
           />
         </div>
       </section>

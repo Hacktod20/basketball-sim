@@ -351,15 +351,13 @@ export function mapApiFixture(
   };
   const status = gameStatus(fixture.match?.status ?? fixture.status);
   const formattedDate = new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    month: "long",
+    month: "numeric",
     day: "numeric",
     timeZone,
   }).format(tipoff);
   const tipoffLabel = new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
-    timeZoneName: "short",
     timeZone,
   }).format(tipoff);
   const periodScores = fixture.match?.period_scores

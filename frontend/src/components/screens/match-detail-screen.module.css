@@ -240,42 +240,148 @@
   overflow-wrap: anywhere;
 }
 
-.playByPlay {
-  padding: 4px 20px 20px;
+.matchHistory {
+  padding: 18px 20px 20px;
 }
 
-.eventList {
+.historyHeading {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.historyHeading h2,
+.historyHeading span {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.historyHeading h2 {
+  color: var(--text);
+}
+
+.historyPeriods {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  scrollbar-width: thin;
+}
+
+.historyPeriod {
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.historyPeriod:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.historyPeriod:focus-visible,
+.loadMore:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.historyPeriodActive,
+.historyPeriodActive:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.historyList {
   margin: 0;
   padding: 0;
+  border-top: 1px solid var(--line);
   list-style: none;
 }
 
-.eventRow {
-  display: grid;
-  grid-template-columns: 102px minmax(0, 1fr) 36px;
+.historyRow {
+  display: flex;
+  min-height: 54px;
   align-items: center;
-  gap: 10px;
-  min-height: 38px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--line);
-  color: var(--text);
-  font-size: 11px;
 }
 
-.eventRow time {
-  color: var(--text-subtle);
-  font-size: 9px;
+.historyScore {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: clamp(17px, 3vw, 22px);
   font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
-.eventRow strong {
+.historyScore strong {
+  color: var(--text-muted);
+  font-weight: 750;
+}
+
+.historyScore .historyScoreLeader {
   color: var(--accent);
-  text-align: right;
+}
+
+.historyLead {
+  display: grid;
+  min-width: 64px;
+  justify-items: center;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+.historyLead small {
+  color: inherit;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.historyLeadWidened {
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+
+.historyLeadNarrowed {
+  background: rgba(239, 107, 120, 0.12);
+  color: var(--danger, #ef6b78);
+}
+
+.historyLeadChanged {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .loadMore {
   display: block;
-  min-height: 38px;
+  min-height: 44px;
   margin: 16px auto 0;
   padding: 0 14px;
   border: 1px solid var(--line-strong);
@@ -283,7 +389,7 @@
   background: var(--surface-raised);
   color: var(--text);
   cursor: pointer;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
