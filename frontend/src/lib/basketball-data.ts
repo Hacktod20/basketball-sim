@@ -1,0 +1,320 @@
+export type Conference = "east" | "west";
+export type GameStatus = "live" | "scheduled" | "final";
+
+export interface Team {
+  id: string;
+  abbreviation: string;
+  name: string;
+  conference?: Conference;
+  division?: string;
+  wins?: number;
+  losses?: number;
+  pointsFor?: number;
+  pointsAgainst?: number;
+  venue?: { name: string | null; timezone: string };
+  logoPath?: string | null;
+}
+
+export interface PeriodScore {
+  period: number;
+  home: number;
+  away: number;
+}
+
+export interface Game {
+  id: string;
+  date: string;
+  dateLabel: string;
+  tipoff: string;
+  status: GameStatus;
+  homeTeamId: string;
+  awayTeamId: string;
+  homeScore?: number;
+  awayScore?: number;
+  period?: number;
+  clock?: string;
+  venue: string;
+  periods?: PeriodScore[];
+  homeTeam?: Team;
+  awayTeam?: Team;
+}
+
+export interface ApiTeamDto {
+  id: string;
+  name: string;
+  abbreviation: string | null;
+  conference: string;
+  division: string;
+  venue: { name: string | null; timezone: string };
+  logo_path: string | null;
+  wins: number;
+  losses: number;
+  points_for?: number;
+  points_against?: number;
+}
+
+export interface ApiFixtureDto {
+  id: string;
+  season_id: string;
+  stage: string;
+  status: string;
+  tipoff_at: string;
+  home_team: {
+    id: string;
+    name: string;
+    abbreviation: string | null;
+    logo_path: string | null;
+  };
+  away_team: {
+    id: string;
+    name: string;
+    abbreviation: string | null;
+    logo_path: string | null;
+  };
+  match: null | {
+    id: string;
+    status: string;
+    home_points: number | null;
+    away_points: number | null;
+    period: number | null;
+    game_clock_remaining_seconds: number | null;
+    event_sequence: number;
+    period_scores?: Array<{
+      period: number;
+      home_points: number;
+      away_points: number;
+    }>;
+  };
+}
+
+export interface ApiStandingsEntry {
+  team: ApiTeamDto;
+  wins: number;
+  losses: number;
+  games_played: number;
+  win_percentage: number | null;
+  points_for: number;
+  points_against: number;
+  point_differential: number;
+  conference_rank: number;
+  games_back: number | null;
+}
+
+export interface ApiStandingsResponse {
+  competition_id: string;
+  season_id: string | null;
+  ranking_basis: string[];
+  data: ApiStandingsEntry[];
+}
+
+export interface ApiSeasonDto {
+  id: string;
+  competition_id: string;
+  is_current: boolean;
+  scheduled_start: string | null;
+  scheduled_end: string | null;
+  scheduled_fixtures: number;
+  live_matches: number;
+  completed_matches: number;
+  stage_count: number;
+  stages: string[];
+}
+
+export interface ApiMatchSnapshot {
+  schema_version: 1;
+  match: {
+    id: string;
+    status: string;
+    home_points: number | null;
+    away_points: number | null;
+    period: number;
+    game_clock_remaining_seconds: number | null;
+    event_sequence: number;
+    started_at: string | null;
+    finished_at: string | null;
+    fixture_id: string;
+    competition_id: string;
+    season_id: string;
+    stage: string;
+    tipoff_at: string;
+    home_team: ApiFixtureDto["home_team"];
+    away_team: ApiFixtureDto["away_team"];
+    active_lineups: Record<string, string[]>;
+    period_scores: Array<{
+      period: number;
+      home_points: number;
+      away_points: number;
+    }>;
+  };
+}
+
+export interface ApiBoxScoreRow {
+  player_id: string;
+  player_name: string;
+  position: string | null;
+  team_id: string;
+  team_name: string;
+  points: number;
+  field_goals_made: number;
+  field_goals_attempted: number;
+  three_pointers_made: number;
+  three_pointers_attempted: number;
+  free_throws_made: number;
+  free_throws_attempted: number;
+  rebounds: number;
+  assists: number;
+  turnovers: number;
+  minutes_seconds: number;
+  personal_fouls: number;
+}
+
+export interface ApiBoxScoreResponse {
+  match_id: string;
+  event_sequence: number;
+  statistics_source: "simulation_world";
+  data: ApiBoxScoreRow[];
+}
+
+export interface ApiMatchEvent {
+  event_id: string;
+  sequence: number;
+  event_type: string;
+  period: number;
+  game_clock_remaining_seconds: number;
+  team_id: string | null;
+  player_id: string | null;
+  points: number;
+  details: Record<string, string | number | boolean | null>;
+  occurred_at?: string;
+}
+
+export interface ApiMatchEventsResponse {
+  match_id: string;
+  data: ApiMatchEvent[];
+  pagination: {
+    limit: number;
+    next_cursor: number | null;
+    current_sequence: number;
+  };
+}
+
+export interface ApiMatchUpdate {
+  schema_version: 1;
+  match_id: string;
+  events: ApiMatchEvent[];
+  match_state: {
+    status: string;
+    home_points: number;
+    away_points: number;
+    period: number;
+    game_clock_remaining_seconds: number | null;
+    event_sequence: number;
+    started_at: string | null;
+    finished_at: string | null;
+  };
+  box_score_version: number;
+}
+
+function conferenceFromApi(value: string): Conference {
+  return value.toLowerCase() === "west" ? "west" : "east";
+}
+
+export function mapApiTeam(team: ApiTeamDto): Team {
+  return {
+    id: team.id,
+    abbreviation: team.abbreviation ?? team.id.toUpperCase(),
+    name: team.name,
+    conference: conferenceFromApi(team.conference),
+    division: team.division,
+    wins: team.wins,
+    losses: team.losses,
+    pointsFor: team.points_for ?? 0,
+    pointsAgainst: team.points_against ?? 0,
+    venue: team.venue,
+    logoPath: team.logo_path,
+  };
+}
+
+function dateKey(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function displayClock(seconds: number | null): string | undefined {
+  if (seconds === null) return undefined;
+  const safeSeconds = Math.max(0, seconds);
+  return `${Math.floor(safeSeconds / 60)}:${String(safeSeconds % 60).padStart(2, "0")}`;
+}
+
+function gameStatus(status: string): GameStatus {
+  if (status === "running" || status === "live") return "live";
+  if (status === "finished" || status === "final") return "final";
+  return "scheduled";
+}
+
+export function mapApiFixture(fixture: ApiFixtureDto): Game {
+  const tipoff = new Date(fixture.tipoff_at);
+  const homeTeam: Team = {
+    id: fixture.home_team.id,
+    name: fixture.home_team.name,
+    abbreviation: fixture.home_team.abbreviation ?? fixture.home_team.id.toUpperCase(),
+    logoPath: fixture.home_team.logo_path,
+  };
+  const awayTeam: Team = {
+    id: fixture.away_team.id,
+    name: fixture.away_team.name,
+    abbreviation: fixture.away_team.abbreviation ?? fixture.away_team.id.toUpperCase(),
+    logoPath: fixture.away_team.logo_path,
+  };
+  const status = gameStatus(fixture.match?.status ?? fixture.status);
+  const formattedDate = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "America/New_York",
+  }).format(tipoff);
+  const tipoffLabel = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+    timeZone: "America/New_York",
+  }).format(tipoff);
+  const periodScores = fixture.match?.period_scores?.map((period) => ({
+    period: period.period,
+    home: period.home_points,
+    away: period.away_points,
+  }));
+  return {
+    id: fixture.match?.id ?? fixture.id,
+    date: dateKey(tipoff),
+    dateLabel: formattedDate,
+    tipoff: tipoffLabel,
+    status,
+    homeTeamId: homeTeam.id,
+    awayTeamId: awayTeam.id,
+    homeScore: fixture.match?.home_points ?? undefined,
+    awayScore: fixture.match?.away_points ?? undefined,
+    period: fixture.match?.period ?? undefined,
+    clock: displayClock(fixture.match?.game_clock_remaining_seconds ?? null),
+    venue: "Venue information not recorded",
+    periods: periodScores,
+    homeTeam,
+    awayTeam,
+  };
+}
+
+export function mapApiStandings(entry: ApiStandingsEntry): Team {
+  return {
+    ...mapApiTeam(entry.team),
+    wins: entry.wins,
+    losses: entry.losses,
+    pointsFor: entry.points_for,
+    pointsAgainst: entry.points_against,
+  };
+}

@@ -1,11 +1,11 @@
 import Link from "next/link";
 
-import { getTeam, matchDetails, type PreviewGame } from "@/lib/preview-data";
+import type { Game } from "@/lib/basketball-data";
 import { TeamMark } from "./team-mark";
 
 import styles from "./game-card.module.css";
 
-function statusLabel(game: PreviewGame) {
+function statusLabel(game: Game) {
   if (game.status === "live") {
     return `Q${game.period} · ${game.clock}`;
   }
@@ -15,16 +15,16 @@ function statusLabel(game: PreviewGame) {
 export function GameCard({
   game,
 }: {
-  game: PreviewGame;
+  game: Game;
 }) {
-  const home = getTeam(game.homeTeamId);
-  const away = getTeam(game.awayTeamId);
+  const home = game.homeTeam;
+  const away = game.awayTeam;
 
   if (!home || !away) {
     return null;
   }
 
-  const detailHref = matchDetails[game.id] ? `/matches/${game.id}` : undefined;
+  const detailHref = `/matches/${game.id}`;
   const content = (
     <>
       <div className={styles.meta}>
@@ -62,17 +62,13 @@ export function GameCard({
     </>
   );
 
-  if (detailHref) {
-    return (
-      <Link
-        className={`${styles.card} ${styles.cardLink}`}
-        href={detailHref}
-        aria-label={`Open ${away.name} at ${home.name} match details`}
-      >
-        {content}
-      </Link>
-    );
-  }
-
-  return <article className={styles.card}>{content}</article>;
+  return (
+    <Link
+      className={`${styles.card} ${styles.cardLink}`}
+      href={detailHref}
+      aria-label={`Open ${away.name} at ${home.name} match details`}
+    >
+      {content}
+    </Link>
+  );
 }

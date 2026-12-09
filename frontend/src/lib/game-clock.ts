@@ -1,4 +1,4 @@
-import type { PreviewGame } from "./preview-data";
+import type { Game } from "./basketball-data";
 
 export function getLivePeriodLabel(period: number | undefined) {
   const currentPeriod = Math.max(1, period ?? 1);
@@ -24,7 +24,7 @@ export function getLivePeriodName(period: number | undefined) {
   return currentPeriod <= 4 ? `${ordinal} QUARTER` : `${ordinal} OVERTIME`;
 }
 
-export function getLiveMinute(game: Pick<PreviewGame, "clock" | "period">) {
+export function getLiveMinute(game: Pick<Game, "clock" | "period">) {
   const clock = /^(\d{1,2}):(\d{2})$/.exec(game.clock ?? "");
   if (!clock || Number(clock[2]) > 59) return undefined;
 

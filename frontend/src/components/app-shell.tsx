@@ -95,8 +95,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             COMPETITION
           </label>
           <div className={styles.competitionSelect}>
-            <select id="competition" defaultValue="nba-2026">
-              <option value="nba-2026">NBA · 2026–27</option>
+            <select id="competition" defaultValue="" disabled>
+              <option value="">No competitions available</option>
             </select>
           </div>
         </div>
@@ -117,11 +117,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-
-        <div className={styles.sidebarFooter}>
-          <span className={styles.previewDot} aria-hidden="true" />
-          <span>Sample data</span>
-        </div>
       </aside>
 
       <div className={styles.workspace}>

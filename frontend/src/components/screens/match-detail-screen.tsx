@@ -1,49 +1,176 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { TeamMark } from "@/components/team-mark";
+import { apiUrl, fetchApi, useApiResource } from "@/lib/api-client";
 import {
-  getTeam,
-  matchDetails,
-  type PreviewGame,
+  mapApiFixture,
+  type ApiBoxScoreResponse,
+  type ApiMatchEvent,
+  type ApiMatchEventsResponse,
+  type ApiMatchSnapshot,
+  type ApiMatchUpdate,
+  type Game,
   type Team,
-} from "@/lib/preview-data";
-import { getLiveMinute, getLivePeriodName } from "@/lib/game-clock";
+} from "@/lib/basketball-data";
+import { getLivePeriodName } from "@/lib/game-clock";
 
 import styles from "./match-detail-screen.module.css";
 
-const detailTabsBySection = {
-  Match: ["Summary", "Player stats", "Stats", "Match history"],
-  H2H: ["Overall", "Home", "Away"],
-} as const;
-const mainTabs = ["Match", "H2H"] as const;
-type MainTab = (typeof mainTabs)[number];
-type DetailTab = (typeof detailTabsBySection)[MainTab][number];
-type StatMetric = { label: string; awayValue?: number; homeValue?: number };
-const statsPeriods = [
-  { value: "match", label: "Match" },
-  { value: 1, label: "1st Quarter" },
-  { value: 2, label: "2nd Quarter" },
-  { value: 3, label: "3rd Quarter" },
-  { value: 4, label: "4th Quarter" },
-] as const;
-type StatsPeriod = (typeof statsPeriods)[number]["value"];
+type MatchTab = "Summary" | "Player stats" | "Team stats" | "Play-by-play";
 
-function formatGameDateTime(game: PreviewGame) {
-  const [year, month, day] = game.date.split("-");
-  const time = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(game.tipoff);
-
-  if (!time || !year || !month || !day) return `${game.date} ${game.tipoff}`;
-
-  const hour = (Number(time[1]) % 12) + (time[3].toUpperCase() === "PM" ? 12 : 0);
-  return `${day}.${month}.${year} ${String(hour).padStart(2, "0")}:${time[2]}`;
+interface TeamStatistics {
+  fieldGoals: string;
+  threes: string;
+  freeThrows: string;
+  rebounds: number;
+  assists: number;
+  turnovers: number;
+  fouls: number;
 }
 
-function TeamBlock({ teamId }: { teamId: string }) {
-  const team = getTeam(teamId);
-  if (!team) return null;
+const EMPTY_BOX_SCORE: ApiBoxScoreResponse["data"] = [];
 
+function formatGameDateTime(game: Game) {
+  const date = new Date(`${game.date}T12:00:00-05:00`);
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+    timeZone: "America/New_York",
+  }).format(date);
+}
+
+function gameFromSnapshot(snapshot: ApiMatchSnapshot): Game {
+  const match = snapshot.match;
+  return mapApiFixture({
+    id: match.fixture_id,
+    season_id: match.season_id,
+    stage: match.stage,
+    status: match.status,
+    tipoff_at: match.tipoff_at,
+    home_team: match.home_team,
+    away_team: match.away_team,
+    match: {
+      id: match.id,
+      status: match.status,
+      home_points: match.home_points,
+      away_points: match.away_points,
+      period: match.period,
+      game_clock_remaining_seconds: match.game_clock_remaining_seconds,
+      event_sequence: match.event_sequence,
+      period_scores: match.period_scores,
+    },
+  });
+}
+
+function formatClock(seconds: number) {
+  const safe = Math.max(0, seconds);
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+function formatMinutes(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function buildTeamStatistics(
+  rows: ApiBoxScoreResponse["data"],
+  teamId: string,
+): TeamStatistics {
+  const totals = rows
+    .filter((row) => row.team_id === teamId)
+    .reduce(
+      (sum, row) => ({
+        fieldGoalsMade: sum.fieldGoalsMade + row.field_goals_made,
+        fieldGoalsAttempted: sum.fieldGoalsAttempted + row.field_goals_attempted,
+        threesMade: sum.threesMade + row.three_pointers_made,
+        threesAttempted: sum.threesAttempted + row.three_pointers_attempted,
+        freeThrowsMade: sum.freeThrowsMade + row.free_throws_made,
+        freeThrowsAttempted: sum.freeThrowsAttempted + row.free_throws_attempted,
+        rebounds: sum.rebounds + row.rebounds,
+        assists: sum.assists + row.assists,
+        turnovers: sum.turnovers + row.turnovers,
+        fouls: sum.fouls + row.personal_fouls,
+      }),
+      {
+        fieldGoalsMade: 0,
+        fieldGoalsAttempted: 0,
+        threesMade: 0,
+        threesAttempted: 0,
+        freeThrowsMade: 0,
+        freeThrowsAttempted: 0,
+        rebounds: 0,
+        assists: 0,
+        turnovers: 0,
+        fouls: 0,
+      },
+    );
+  return {
+    fieldGoals: `${totals.fieldGoalsMade}/${totals.fieldGoalsAttempted}`,
+    threes: `${totals.threesMade}/${totals.threesAttempted}`,
+    freeThrows: `${totals.freeThrowsMade}/${totals.freeThrowsAttempted}`,
+    rebounds: totals.rebounds,
+    assists: totals.assists,
+    turnovers: totals.turnovers,
+    fouls: totals.fouls,
+  };
+}
+
+function describeEvent(
+  event: ApiMatchEvent,
+  players: ApiBoxScoreResponse["data"],
+): string {
+  const playerName =
+    players.find((player) => player.player_id === event.player_id)?.player_name ??
+    event.player_id ??
+    "Player";
+  const outgoingName =
+    players.find(
+      (player) => player.player_id === event.details.outgoing_player_id,
+    )?.player_name ?? event.details.outgoing_player_id ?? "player";
+  switch (event.event_type) {
+    case "GAME_STARTED":
+      return "Game started";
+    case "PERIOD_STARTED":
+      return event.details.period_kind === "overtime"
+        ? "Overtime started"
+        : `Period ${event.period} started`;
+    case "PERIOD_ENDED":
+      return `Period ${event.period} ended`;
+    case "OVERTIME_STARTED":
+      return "Overtime started";
+    case "SHOT_MADE":
+      return `${playerName} made a ${event.points}-point shot`;
+    case "SHOT_MISSED":
+      return `${playerName} missed a shot`;
+    case "FREE_THROW_MADE":
+      return `${playerName} made a free throw`;
+    case "FREE_THROW_MISSED":
+      return `${playerName} missed a free throw`;
+    case "REBOUND":
+      return `${playerName} grabbed a ${event.details.rebound_type ?? ""} rebound`;
+    case "TURNOVER":
+      return `${playerName} turned the ball over`;
+    case "FOUL_CALLED":
+      return `Foul called on ${playerName}`;
+    case "SUBSTITUTION":
+      return `${playerName} entered for ${outgoingName}`;
+    case "PLAYER_FOULED_OUT":
+      return `${playerName} fouled out`;
+    case "GAME_FINAL":
+      return "Final result recorded";
+    default:
+      return event.event_type.toLowerCase().replaceAll("_", " ");
+  }
+}
+
+function TeamBlock({ team }: { team: Team }) {
   return (
     <div className={styles.teamBlock}>
       <span className={styles.teamLogo}>
@@ -54,382 +181,415 @@ function TeamBlock({ teamId }: { teamId: string }) {
   );
 }
 
-function ScoreSummary({
-  game,
-  away,
-  home,
-}: {
-  game: PreviewGame;
-  away: Team;
-  home: Team;
-}) {
+function ScoreSummary({ game, away, home }: { game: Game; away: Team; home: Team }) {
   const periods = game.periods?.length
-    ? [...game.periods].sort((a, b) => a.period - b.period).map(({ period }) => period)
-    : [1, 2, 3, 4];
-  const awayLeads =
-    game.awayScore !== undefined &&
-    game.homeScore !== undefined &&
-    game.awayScore > game.homeScore;
-  const homeLeads =
-    game.awayScore !== undefined &&
-    game.homeScore !== undefined &&
-    game.homeScore > game.awayScore;
-  const rows = [
-    { team: away, side: "away" as const, score: game.awayScore, winner: awayLeads },
-    { team: home, side: "home" as const, score: game.homeScore, winner: homeLeads },
-  ];
-
+    ? [...game.periods].sort((a, b) => a.period - b.period)
+    : [1, 2, 3, 4].map((period) => ({ period, home: undefined, away: undefined }));
   return (
     <section
       className={`${styles.summaryScore} ${game.status === "live" ? styles.summaryScoreLive : ""}`}
       aria-labelledby="summary-score-title"
     >
-      <h2
-        className={styles.summaryScoreTitle}
-        id="summary-score-title"
-        aria-label={game.status === "live" ? "Score, live" : undefined}
-      >
-        Score
-      </h2>
-      <table className={styles.scoreTable}>
-        <caption className={styles.visuallyHidden}>Team scores by period</caption>
-        <colgroup>
-          <col className={styles.scoreTeamColumn} />
-        </colgroup>
-        <thead className={styles.visuallyHidden}>
-          <tr>
-            <th scope="col">Team</th>
-            <th scope="col">Total</th>
-            {periods.map((period) => (
-              <th key={period} scope="col">Period {period}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ team, side, score, winner }) => (
-            <tr className={winner ? styles.winningScoreRow : ""} key={team.id}>
-              <th scope="row">{team.name}</th>
-              <td className={styles.totalScore}>{score ?? "—"}</td>
+      <h2 className={styles.summaryScoreTitle} id="summary-score-title">Score by period</h2>
+      <div className={styles.tableScroll}>
+        <table className={styles.scoreTable}>
+          <caption className={styles.visuallyHidden}>Team scores by period</caption>
+          <thead>
+            <tr>
+              <th scope="col">Team</th>
+              <th scope="col">Total</th>
               {periods.map((period) => (
-                <td key={period}>
-                  {game.periods?.find((periodScore) => periodScore.period === period)?.[side] ?? "—"}
-                </td>
+                <th key={period.period} scope="col">P{period.period}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
-function formatMeetingDate(dateValue: string) {
-  const date = /^([A-Za-z]{3})\s+(\d{1,2}),\s+(\d{4})$/.exec(dateValue);
-  const monthNumber: Record<string, string> = {
-    Jan: "01",
-    Feb: "02",
-    Mar: "03",
-    Apr: "04",
-    May: "05",
-    Jun: "06",
-    Jul: "07",
-    Aug: "08",
-    Sep: "09",
-    Oct: "10",
-    Nov: "11",
-    Dec: "12",
-  };
-  const month = date ? monthNumber[date[1]] : undefined;
-
-  if (!date || !month) return dateValue;
-  return `${date[2].padStart(2, "0")}.${month}.${date[3].slice(-2)}`;
-}
-
-function HeadToHeadMatches({
-  meetings,
-  activeFilter,
-  currentHomeTeamId,
-}: {
-  meetings: NonNullable<(typeof matchDetails)[string]>["meetings"];
-  activeFilter: "Overall" | "Home" | "Away";
-  currentHomeTeamId: string;
-}) {
-  const filteredMeetings = meetings.filter((meeting) => {
-    if (activeFilter === "Home") return meeting.homeTeamId === currentHomeTeamId;
-    if (activeFilter === "Away") return meeting.awayTeamId === currentHomeTeamId;
-    return true;
-  });
-
-  return (
-    <section className={styles.h2hSection} aria-labelledby="h2h-title">
-      <h2 className={styles.h2hTitle} id="h2h-title">Head-to-head matches</h2>
-      {filteredMeetings.length > 0 ? (
-        <ol className={styles.h2hList}>
-          {filteredMeetings.map((meeting) => {
-            const homeTeam = getTeam(meeting.homeTeamId);
-            const awayTeam = getTeam(meeting.awayTeamId);
-            if (!homeTeam || !awayTeam) return null;
-
-            return (
-              <li
-                className={styles.h2hRow}
-                key={`${meeting.date}-${meeting.homeTeamId}-${meeting.awayTeamId}`}
-              >
-                <time className={styles.h2hDate}>{formatMeetingDate(meeting.date)}</time>
-                <div className={styles.h2hTeams}>
-                  <span className={styles.h2hTeam}>
-                    <TeamMark teamId={homeTeam.id} size={17} />
-                    <span>{homeTeam.name}</span>
-                  </span>
-                  <span className={styles.h2hTeam}>
-                    <TeamMark teamId={awayTeam.id} size={17} />
-                    <span>{awayTeam.name}</span>
-                  </span>
-                </div>
-                <div
-                  className={styles.h2hScores}
-                  aria-label={`${homeTeam.name} ${meeting.homeScore}, ${awayTeam.name} ${meeting.awayScore}`}
-                >
-                  <span aria-hidden="true">{meeting.homeScore}</span>
-                  <span aria-hidden="true">{meeting.awayScore}</span>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      ) : (
-        <p className={styles.h2hEmpty}>No previous meetings for this venue filter.</p>
-      )}
+          </thead>
+          <tbody>
+            {[
+              { team: away, side: "away" as const, score: game.awayScore },
+              { team: home, side: "home" as const, score: game.homeScore },
+            ].map(({ team, side, score }) => (
+              <tr key={team.id}>
+                <th scope="row">{team.name}</th>
+                <td className={styles.totalScore}>{score ?? "—"}</td>
+                {periods.map((period) => (
+                  <td key={period.period}>{period[side] ?? "—"}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
 
 function StatComparisonRow({
   label,
-  awayName,
-  homeName,
   awayValue,
   homeValue,
 }: {
   label: string;
-  awayName: string;
-  homeName: string;
-  awayValue?: number;
-  homeValue?: number;
+  awayValue: string | number;
+  homeValue: string | number;
 }) {
-  const hasBothValues = awayValue !== undefined && homeValue !== undefined;
-  const total = hasBothValues ? awayValue + homeValue : 0;
-  const awayWidth = total === 0 ? 50 : ((awayValue ?? 0) / total) * 100;
-  const homeWidth = total === 0 ? 50 : ((homeValue ?? 0) / total) * 100;
-  const awayLeads = hasBothValues && awayValue > homeValue;
-  const homeLeads = hasBothValues && homeValue > awayValue;
-  const formatValue = (value: number | undefined) => value ?? "—";
-
   return (
-    <div
-      className={styles.statComparison}
-      role="group"
-      aria-label={`${label}. ${awayName}: ${formatValue(awayValue)}. ${homeName}: ${formatValue(homeValue)}.`}
-    >
-      <div className={styles.statLabels} aria-hidden="true">
-        <span className={styles.statValue}>{formatValue(awayValue)}</span>
+    <div className={styles.statComparison} role="group" aria-label={`${label}: ${awayValue} away, ${homeValue} home`}>
+      <div className={styles.statLabels}>
+        <span className={styles.statValue}>{awayValue}</span>
         <span className={styles.statName}>{label}</span>
-        <span className={styles.statValue}>{formatValue(homeValue)}</span>
-      </div>
-      <div className={styles.statBar} aria-hidden="true">
-        {hasBothValues && (
-          <>
-            <span
-              className={`${styles.statBarSide} ${awayLeads ? styles.statBarLeader : styles.statBarOther}`}
-              style={{ width: `calc(${awayWidth}% - 1px)` }}
-            />
-            <span
-              className={`${styles.statBarSide} ${homeLeads ? styles.statBarLeader : styles.statBarOther}`}
-              style={{ width: `calc(${homeWidth}% - 1px)` }}
-            />
-          </>
-        )}
+        <span className={styles.statValue}>{homeValue}</span>
       </div>
     </div>
   );
 }
 
-export function MatchDetailScreen({ game }: { game: PreviewGame }) {
-  const [activeMainTab, setActiveMainTab] = useState<MainTab>("Match");
-  const [activeDetailTab, setActiveDetailTab] = useState<DetailTab | "">("Summary");
-  const [activeStatsPeriod, setActiveStatsPeriod] = useState<StatsPeriod>("match");
-  const visibleDetailTabs = detailTabsBySection[activeMainTab];
-  const away = getTeam(game.awayTeamId);
-  const home = getTeam(game.homeTeamId);
-  if (!away || !home) return null;
-  const matchStats = matchDetails[game.id];
-  const statGroups: { title: string; rows: StatMetric[] }[] = [
-    {
-      title: "Rebounds",
-      rows: [
-        { label: "Offensive rebounds" },
-        { label: "Defensive rebounds" },
-        {
-          label: "Total rebounds",
-          awayValue: matchStats?.awayStats.rebounds,
-          homeValue: matchStats?.homeStats.rebounds,
-        },
-      ],
-    },
-    {
-      title: "Other",
-      rows: [
-        {
-          label: "Assists",
-          awayValue: matchStats?.awayStats.assists,
-          homeValue: matchStats?.homeStats.assists,
-        },
-        { label: "Blocks" },
-        {
-          label: "Turnovers",
-          awayValue: matchStats?.awayStats.turnovers,
-          homeValue: matchStats?.homeStats.turnovers,
-        },
-        { label: "Steals" },
-        {
-          label: "Personal fouls",
-          awayValue: matchStats?.awayStats.fouls,
-          homeValue: matchStats?.homeStats.fouls,
-        },
-      ],
-    },
-  ];
+export function MatchDetailScreen({ matchId }: { matchId: string }) {
+  const matchPath = `/matches/${encodeURIComponent(matchId)}`;
+  const snapshotResource = useApiResource<ApiMatchSnapshot>(matchPath);
+  const currentMatch = snapshotResource.data?.match;
+  const [extraEvents, setExtraEvents] = useState<ApiMatchEvent[]>([]);
+  const [streamEvents, setStreamEvents] = useState<ApiMatchEvent[]>([]);
+  const [liveState, setLiveState] = useState<ApiMatchUpdate["match_state"]>();
+  const [connectionState, setConnectionState] = useState("Connecting");
+  const [nextEventCursorOverride, setNextEventCursorOverride] = useState<
+    number | null | undefined
+  >();
+  const [loadError, setLoadError] = useState<string>();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const cursorRef = useRef(0);
+  const matchRef = useRef(currentMatch);
+  const snapshotReloadRef = useRef(snapshotResource.reload);
+  const boxReloadRef = useRef<() => void>(() => undefined);
 
-  const status = game.status === "final" ? "Finished" : "Scheduled";
-  const liveMinute = game.status === "live" ? getLiveMinute(game) : undefined;
+  useEffect(() => {
+    matchRef.current = currentMatch;
+  }, [currentMatch]);
+
+  useEffect(() => {
+    snapshotReloadRef.current = snapshotResource.reload;
+  }, [snapshotResource.reload]);
+
+  const match = useMemo(() => {
+    if (!currentMatch) return undefined;
+    return liveState ? { ...currentMatch, ...liveState } : currentMatch;
+  }, [currentMatch, liveState]);
+  const game = useMemo(
+    () => snapshotResource.data ? gameFromSnapshot({
+      schema_version: 1,
+      match: {
+        ...snapshotResource.data.match,
+        ...(liveState ?? {}),
+      },
+    }) : undefined,
+    [snapshotResource.data, liveState],
+  );
+  const hasBoxScore = Boolean(match && match.event_sequence > 0);
+  const boxScoreResource = useApiResource<ApiBoxScoreResponse>(
+    hasBoxScore ? `${matchPath}/box-score` : null,
+  );
+  const eventsResource = useApiResource<ApiMatchEventsResponse>(
+    hasBoxScore ? `${matchPath}/events?limit=100` : null,
+  );
+  const boxScore = boxScoreResource.data?.data ?? EMPTY_BOX_SCORE;
+  const events = useMemo(() => {
+    const bySequence = new Map<number, ApiMatchEvent>();
+    for (const event of eventsResource.data?.data ?? []) {
+      bySequence.set(event.sequence, event);
+    }
+    for (const event of extraEvents) bySequence.set(event.sequence, event);
+    for (const event of streamEvents) bySequence.set(event.sequence, event);
+    return [...bySequence.values()].sort((first, second) => first.sequence - second.sequence);
+  }, [eventsResource.data, extraEvents, streamEvents]);
+  const nextEventCursor =
+    nextEventCursorOverride !== undefined
+      ? nextEventCursorOverride
+      : eventsResource.data?.pagination.next_cursor ?? null;
+  const homeTeam = game?.homeTeam;
+  const awayTeam = game?.awayTeam;
+  const homeStats = useMemo(
+    () => homeTeam ? buildTeamStatistics(boxScore, homeTeam.id) : undefined,
+    [boxScore, homeTeam],
+  );
+  const awayStats = useMemo(
+    () => awayTeam ? buildTeamStatistics(boxScore, awayTeam.id) : undefined,
+    [boxScore, awayTeam],
+  );
+  const [activeTab, setActiveTab] = useState<MatchTab>("Summary");
+
+  useEffect(() => {
+    boxReloadRef.current = boxScoreResource.reload;
+  }, [boxScoreResource.reload]);
+
+  useEffect(() => {
+    const streamMatch = matchRef.current;
+    if (
+      !streamMatch
+      || streamMatch.status === "finished"
+      || streamMatch.status === "failed"
+    ) return;
+    cursorRef.current = streamMatch.event_sequence;
+    const source = new EventSource(
+      apiUrl(`${matchPath}/stream?after=${streamMatch.event_sequence}`),
+    );
+    source.onopen = () => setConnectionState("Live");
+    source.onerror = () => setConnectionState("Reconnecting");
+    source.addEventListener("match_update", (rawEvent) => {
+      const update = JSON.parse((rawEvent as MessageEvent<string>).data) as ApiMatchUpdate;
+      const freshEvents = update.events.filter(
+        (event) => event.sequence > cursorRef.current,
+      );
+      if (!freshEvents.length) return;
+      if (freshEvents[0]?.sequence !== cursorRef.current + 1) {
+        source.close();
+        setConnectionState("Resynchronizing");
+        setLiveState(undefined);
+        setStreamEvents([]);
+        setExtraEvents([]);
+        setNextEventCursorOverride(undefined);
+        snapshotReloadRef.current();
+        boxReloadRef.current();
+        return;
+      }
+      if (freshEvents.some(
+        (event, index) =>
+          index > 0 && event.sequence !== freshEvents[index - 1]!.sequence + 1,
+      )) {
+        source.close();
+        setConnectionState("Resynchronizing");
+        setLiveState(undefined);
+        setStreamEvents([]);
+        setExtraEvents([]);
+        setNextEventCursorOverride(undefined);
+        snapshotReloadRef.current();
+        boxReloadRef.current();
+        return;
+      }
+      cursorRef.current = freshEvents[freshEvents.length - 1]?.sequence ?? cursorRef.current;
+      setLiveState(update.match_state);
+      setStreamEvents((current) => [...current, ...freshEvents]);
+      boxReloadRef.current();
+    });
+    source.addEventListener("reset", () => {
+      source.close();
+      setConnectionState("Resynchronizing");
+      setLiveState(undefined);
+      setStreamEvents([]);
+      setExtraEvents([]);
+      setNextEventCursorOverride(undefined);
+      snapshotReloadRef.current();
+      boxReloadRef.current();
+    });
+    source.addEventListener("stream_error", () => {
+      setConnectionState("Reconnecting");
+    });
+    return () => source.close();
+  }, [match?.id, match?.status, matchPath]);
+
+  async function loadMoreEvents() {
+    if (nextEventCursor === null || loadingMore) return;
+    setLoadingMore(true);
+    setLoadError(undefined);
+    try {
+      const page = await fetchApi<ApiMatchEventsResponse>(
+        `${matchPath}/events?after=${nextEventCursor}&limit=100`,
+      );
+      setExtraEvents((current) => [...current, ...page.data]);
+      setNextEventCursorOverride(page.pagination.next_cursor);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not load more events");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  if (snapshotResource.error) {
+    return (
+      <section className={styles.detailSurface} role="alert">
+        <h1>Match could not be loaded</h1>
+        <p>{snapshotResource.error}</p>
+        <Link href="/">Back to games</Link>
+      </section>
+    );
+  }
+  if (snapshotResource.isLoading || !game || !match || !homeTeam || !awayTeam) {
+    return (
+      <section className={styles.detailSurface} aria-live="polite">
+        <h1>Loading match</h1>
+        <p>Reading match state from the simulation world.</p>
+      </section>
+    );
+  }
+
+  const statusLabel = game.status === "live"
+    ? `${getLivePeriodName(game.period)} · ${game.clock ?? "—"}`
+    : game.status === "final" ? "Finished" : "Scheduled";
 
   return (
-    <section className={styles.detailSurface} aria-label={`${away.name} vs ${home.name} match`}>
-      <h1 className={styles.visuallyHidden}>{away.name} vs {home.name}</h1>
+    <section className={styles.detailSurface} aria-label={`${awayTeam.name} vs ${homeTeam.name} match`}>
+      <h1 className={styles.visuallyHidden}>{awayTeam.name} vs {homeTeam.name}</h1>
       <div className={styles.scoreboard}>
-        <TeamBlock teamId={away.id} />
+        <TeamBlock team={awayTeam} />
         <div className={styles.scoreCenter}>
           <span className={styles.gameDate}>{formatGameDateTime(game)}</span>
           <strong className={`${styles.score} ${game.status === "live" ? styles.liveScore : ""}`}>
             {game.awayScore ?? "—"} - {game.homeScore ?? "—"}
           </strong>
-          <span
-            className={`${styles.gameStatus} ${game.status === "live" ? styles.liveStatus : ""}`}
-            aria-label={
-              game.status === "live"
-                ? `Live, ${getLivePeriodName(game.period)}${liveMinute ? `, minute ${liveMinute}` : ""}`
-                : status
-            }
-          >
-            {game.status === "live" ? (
-              <>
-                {getLivePeriodName(game.period)}
-                {liveMinute && (
-                  <>
-                    {" - "}
-                    <span className={styles.liveMinute} aria-label={`Minute ${liveMinute} of the quarter`}>
-                      {liveMinute}&apos;
-                    </span>
-                  </>
-                )}
-              </>
-            ) : (
-              status
-            )}
+          <span className={`${styles.gameStatus} ${game.status === "live" ? styles.liveStatus : ""}`}>
+            {statusLabel}
           </span>
+          {game.status === "live" && (
+            <span className={styles.connectionState}>Stream {connectionState.toLowerCase()}</span>
+          )}
         </div>
-        <TeamBlock teamId={home.id} />
+        <TeamBlock team={homeTeam} />
       </div>
 
       <nav className={styles.mainTabs} aria-label="Match sections">
-        {mainTabs.map((tab) => (
+        {(["Summary", "Player stats", "Team stats", "Play-by-play"] as const).map((tab) => (
           <button
-            className={`${styles.mainTab} ${activeMainTab === tab ? styles.mainTabActive : ""}`}
+            className={`${styles.mainTab} ${activeTab === tab ? styles.mainTabActive : ""}`}
             key={tab}
             type="button"
-            aria-pressed={activeMainTab === tab}
-            onClick={() => {
-              setActiveMainTab(tab);
-              setActiveDetailTab(detailTabsBySection[tab][0] ?? "");
-            }}
+            aria-pressed={activeTab === tab}
+            onClick={() => setActiveTab(tab)}
           >
             {tab}
           </button>
         ))}
       </nav>
 
-      {visibleDetailTabs.length > 0 && (
-        <div
-          className={styles.detailTabs}
-          role="group"
-          aria-label={activeMainTab === "H2H" ? "Head-to-head filters" : "Match details"}
-        >
-          {visibleDetailTabs.map((tab) => (
-            <button
-              className={`${styles.detailTab} ${activeDetailTab === tab ? styles.detailTabActive : ""}`}
-              key={tab}
-              type="button"
-              aria-pressed={activeDetailTab === tab}
-              onClick={() => setActiveDetailTab(tab)}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {activeMainTab === "Match" && activeDetailTab === "Summary" && (
-        <ScoreSummary game={game} away={away} home={home} />
-      )}
-
-      {activeMainTab === "Match" && activeDetailTab === "Stats" && (
-        <section className={styles.statsPanel} aria-label="Team statistics">
-          <div className={styles.statsPeriodTabs} role="group" aria-label="Statistics period">
-            {statsPeriods.map((period) => (
-              <button
-                className={`${styles.statsPeriodTab} ${activeStatsPeriod === period.value ? styles.statsPeriodTabActive : ""}`}
-                key={period.value}
-                type="button"
-                aria-pressed={activeStatsPeriod === period.value}
-                onClick={() => setActiveStatsPeriod(period.value)}
-              >
-                {period.label}
-              </button>
-            ))}
-          </div>
-
-          {activeStatsPeriod === "match" ? (
-            <div className={styles.statGroups}>
-              {statGroups.map((group) => (
-                <section className={styles.statGroup} key={group.title} aria-label={group.title}>
-                  <h2 className={styles.statGroupTitle}>{group.title}</h2>
-                  {group.rows.map((row) => (
-                    <StatComparisonRow
-                      awayName={away.name}
-                      awayValue={row.awayValue}
-                      homeName={home.name}
-                      homeValue={row.homeValue}
-                      key={row.label}
-                      label={row.label}
-                    />
-                  ))}
-                </section>
+      {activeTab === "Summary" && (
+        <>
+          <ScoreSummary game={game} away={awayTeam} home={homeTeam} />
+          {match.active_lineups && (
+            <section className={styles.lineupPanel} aria-label="Current lineups">
+              <h2>Current lineups</h2>
+              {[awayTeam, homeTeam].map((team) => (
+                <div className={styles.lineupRow} key={team.id}>
+                  <strong>{team.name}</strong>
+                  <span>
+                    {(match.active_lineups[team.id] ?? [])
+                      .map((playerId) => (
+                        <Link href={`/players/${playerId}`} key={playerId}>{playerId}</Link>
+                      ))}
+                  </span>
+                </div>
               ))}
+            </section>
+          )}
+        </>
+      )}
+
+      {activeTab === "Player stats" && (
+        <section className={styles.statsPanel} aria-label="Player box score">
+          {boxScoreResource.error ? (
+            <p className={styles.statsDataMessage} role="alert">{boxScoreResource.error}</p>
+          ) : boxScoreResource.isLoading ? (
+            <p className={styles.statsDataMessage}>Loading simulation box score.</p>
+          ) : boxScore.length ? (
+            <div className={styles.tableScroll}>
+              <table className={styles.boxScoreTable}>
+                <thead>
+                  <tr>
+                    <th scope="col">Player</th><th scope="col">MIN</th>
+                    <th scope="col">PTS</th><th scope="col">FG</th>
+                    <th scope="col">3P</th><th scope="col">FT</th>
+                    <th scope="col">REB</th><th scope="col">AST</th>
+                    <th scope="col">TO</th><th scope="col">PF</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {boxScore.map((player) => (
+                    <tr key={player.player_id}>
+                      <th scope="row">
+                        <Link href={`/players/${player.player_id}`}>{player.player_name}</Link>
+                        <small>{player.team_name}</small>
+                      </th>
+                      <td>{formatMinutes(player.minutes_seconds)}</td>
+                      <td>{player.points}</td>
+                      <td>{player.field_goals_made}/{player.field_goals_attempted}</td>
+                      <td>{player.three_pointers_made}/{player.three_pointers_attempted}</td>
+                      <td>{player.free_throws_made}/{player.free_throws_attempted}</td>
+                      <td>{player.rebounds}</td><td>{player.assists}</td>
+                      <td>{player.turnovers}</td><td>{player.personal_fouls}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           ) : (
-            <p className={styles.statsDataMessage}>
-              Quarter-by-quarter team stats are not available in this preview yet.
-            </p>
+            <p className={styles.statsDataMessage}>No player box score is available yet.</p>
           )}
         </section>
       )}
 
-      {activeMainTab === "H2H" && (
-        <HeadToHeadMatches
-          activeFilter={activeDetailTab === "Home" || activeDetailTab === "Away" ? activeDetailTab : "Overall"}
-          currentHomeTeamId={game.homeTeamId}
-          meetings={matchDetails[game.id]?.meetings ?? []}
-        />
+      {activeTab === "Team stats" && (
+        <section className={styles.statsPanel} aria-label="Team statistics">
+          {boxScoreResource.error ? (
+            <p className={styles.statsDataMessage} role="alert">{boxScoreResource.error}</p>
+          ) : boxScoreResource.isLoading ? (
+            <p className={styles.statsDataMessage}>Loading simulation team statistics.</p>
+          ) : homeStats && awayStats ? (
+            <div className={styles.statGroups}>
+              <section className={styles.statGroup} aria-label="Team box score totals">
+                <h2 className={styles.statGroupTitle}>Team totals</h2>
+                {([
+                  ["Field goals", awayStats.fieldGoals, homeStats.fieldGoals],
+                  ["Three-pointers", awayStats.threes, homeStats.threes],
+                  ["Free throws", awayStats.freeThrows, homeStats.freeThrows],
+                  ["Rebounds", awayStats.rebounds, homeStats.rebounds],
+                  ["Assists", awayStats.assists, homeStats.assists],
+                  ["Turnovers", awayStats.turnovers, homeStats.turnovers],
+                  ["Personal fouls", awayStats.fouls, homeStats.fouls],
+                ] as const).map(([label, awayValue, homeValue]) => (
+                  <StatComparisonRow
+                    key={label}
+                    label={label}
+                    awayValue={awayValue}
+                    homeValue={homeValue}
+                  />
+                ))}
+              </section>
+            </div>
+          ) : (
+            <p className={styles.statsDataMessage}>Team statistics are not available yet.</p>
+          )}
+        </section>
+      )}
+
+      {activeTab === "Play-by-play" && (
+        <section className={styles.playByPlay} aria-label="Ordered play-by-play">
+          {eventsResource.error ? (
+            <p className={styles.statsDataMessage} role="alert">{eventsResource.error}</p>
+          ) : eventsResource.isLoading ? (
+            <p className={styles.statsDataMessage}>Loading persisted match events.</p>
+          ) : events.length ? (
+            <>
+              {loadError && <p className={styles.statsDataMessage} role="alert">{loadError}</p>}
+              <ol className={styles.eventList}>
+                {events.map((event) => (
+                  <li className={styles.eventRow} key={event.event_id}>
+                    <time>{getLivePeriodName(event.period)} · {formatClock(event.game_clock_remaining_seconds)}</time>
+                    <span>{describeEvent(event, boxScore)}</span>
+                    {event.points > 0 && <strong>+{event.points}</strong>}
+                  </li>
+                ))}
+              </ol>
+              {nextEventCursor !== null && (
+                <button
+                  className={styles.loadMore}
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void loadMoreEvents()}
+                >
+                  {loadingMore ? "Loading events…" : "Load more play-by-play"}
+                </button>
+              )}
+            </>
+          ) : (
+            <p className={styles.statsDataMessage}>Play-by-play will appear when the match starts.</p>
+          )}
+        </section>
       )}
     </section>
   );

@@ -26,6 +26,11 @@ historical or superseded.
 10. [10 — Engineering direction reset](./10-engineering-direction-reset.md)
 11. [11 — Technology decision register](./11-technology-decision-register.md)
 12. [12 — Runtime setup and operator guide](./12-runtime-setup.md)
+13. [Observer API reference](./api-reference.md)
+14. [API security and access-control review](./api-security-review.md)
+15. [Real-time streaming architecture](./realtime-streaming-architecture.md)
+16. [Frontend data integration map](./frontend-data-integration-map.md)
+17. [API implementation roadmap](./api-implementation-roadmap.md)
 
 ## Status and use
 
@@ -43,6 +48,10 @@ historical or superseded.
   reusable, modified, and deferred components.
 - Document 11 is the major technology choice log. It records alternatives,
   risks, evidence triggers, and deferred decisions.
+- The observer API documents inventory existing source behavior; the security,
+  streaming, and integration documents distinguish verified behavior from
+  recommendations. The roadmap stages future work; none of those proposals is
+  implemented by the documentation task.
 - NBA rules and tournament formats are versioned inputs. Verify the applicable
   official edition before enabling a competition season.
 - Player identities, real statistics, team names, logos and images have separate

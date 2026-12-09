@@ -5,7 +5,14 @@ import gsap from "gsap";
 
 import { PageHeading } from "@/components/page-heading";
 import { TeamMark } from "@/components/team-mark";
-import { teams, type Conference } from "@/lib/preview-data";
+import { useApiResource } from "@/lib/api-client";
+import {
+  mapApiStandings,
+  type ApiSeasonDto,
+  type ApiStandingsResponse,
+  type Conference,
+  type Team,
+} from "@/lib/basketball-data";
 
 import styles from "./standings-screen.module.css";
 
@@ -16,18 +23,21 @@ const conferences: Array<{ id: Conference; label: string }> = [
 
 export function StandingsScreen() {
   const [conference, setConference] = useState<Conference>("east");
+  const [selectedSeasonId, setSelectedSeasonId] = useState("");
   const tableBodyRef = useRef<HTMLTableSectionElement>(null);
   const hasMounted = useRef(false);
-  const rows = useMemo(
-    () =>
-      teams
-        .filter((team) => team.conference === conference)
-        .sort(
-          (a, b) =>
-            b.wins - a.wins ||
-            (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst),
-        ),
-    [conference],
+  const seasonsResource = useApiResource<{ data: ApiSeasonDto[] }>("/seasons");
+  const currentSeasonId =
+    selectedSeasonId ||
+    seasonsResource.data?.data.find((season) => season.is_current)?.id ||
+    "";
+  const standingsPath = currentSeasonId
+    ? `/standings?season_id=${encodeURIComponent(currentSeasonId)}&conference=${conference}`
+    : `/standings?conference=${conference}`;
+  const standingsResource = useApiResource<ApiStandingsResponse>(standingsPath);
+  const rows: Team[] = useMemo(
+    () => standingsResource.data?.data.map(mapApiStandings) ?? [],
+    [standingsResource.data],
   );
 
   useEffect(() => {
@@ -64,6 +74,22 @@ export function StandingsScreen() {
         title="Standings"
       />
       <div className={styles.toolbar}>
+        <label className={styles.seasonSelectLabel} htmlFor="standings-season">
+          Season
+          <select
+            id="standings-season"
+            className={styles.seasonSelect}
+            value={currentSeasonId}
+            onChange={(event) => setSelectedSeasonId(event.target.value)}
+            disabled={!seasonsResource.data}
+          >
+            {(seasonsResource.data?.data ?? []).map((season) => (
+              <option key={season.id} value={season.id}>
+                {season.id}{season.is_current ? " (current)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className={styles.conferenceTabs} role="group" aria-label="Select conference">
           {conferences.map((item) => (
             <button
@@ -77,13 +103,17 @@ export function StandingsScreen() {
             </button>
           ))}
         </div>
-        <span className={styles.teamCount}>{rows.length} teams</span>
+        {standingsResource.error ? (
+          <span className={styles.dataError} role="alert">{standingsResource.error}</span>
+        ) : rows.length > 0 ? (
+          <span className={styles.teamCount}>{rows.length} teams</span>
+        ) : null}
       </div>
 
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.visuallyHidden}>
-            {conference === "east" ? "Eastern" : "Western"} Conference standings sample
+            {conference === "east" ? "Eastern" : "Western"} Conference standings
           </caption>
           <colgroup>
             <col className={styles.rankColumn} />
@@ -110,38 +140,56 @@ export function StandingsScreen() {
             </tr>
           </thead>
           <tbody ref={tableBodyRef}>
-            {rows.map((team, index) => {
-              const differential = team.pointsFor - team.pointsAgainst;
-              return (
-                <tr key={team.id}>
-                  <td className={`${styles.rankCell} ${index < 6 ? styles.playoffRank : ""}`}>
-                    {index + 1}
-                  </td>
-                  <th className={styles.teamCell} scope="row">
-                    <span className={styles.teamCellContent}>
-                      <TeamMark teamId={team.id} size={27} />
-                      <strong>{team.name}</strong>
-                    </span>
-                  </th>
-                  <td>{team.wins + team.losses}</td>
-                  <td className={styles.wins}>{team.wins}</td>
-                  <td>{team.losses}</td>
-                  <td className={styles.optionalColumn}>{team.pointsFor}</td>
-                  <td className={styles.optionalColumn}>{team.pointsAgainst}</td>
-                  <td className={differential >= 0 ? styles.positiveDiff : styles.negativeDiff}>
-                    {differential > 0 ? "+" : ""}{differential}
-                  </td>
-                  <td className={styles.divisionColumn}>{team.division}</td>
-                </tr>
-              );
-            })}
+            {standingsResource.isLoading ? (
+              <tr>
+                <td className={styles.tableEmptyCell} colSpan={9}>
+                  <h2>Loading standings</h2>
+                  <p>Reading the selected season and conference.</p>
+                </td>
+              </tr>
+            ) : rows.length > 0 ? (
+              rows.map((team, index) => {
+                const differential = (team.pointsFor ?? 0) - (team.pointsAgainst ?? 0);
+                return (
+                  <tr key={team.id}>
+                    <td className={`${styles.rankCell} ${index < 6 ? styles.playoffRank : ""}`}>
+                      {index + 1}
+                    </td>
+                    <th className={styles.teamCell} scope="row">
+                      <span className={styles.teamCellContent}>
+                        <TeamMark teamId={team.id} size={27} />
+                        <strong>{team.name}</strong>
+                      </span>
+                    </th>
+                    <td>{(team.wins ?? 0) + (team.losses ?? 0)}</td>
+                    <td className={styles.wins}>{team.wins ?? 0}</td>
+                    <td>{team.losses ?? 0}</td>
+                    <td className={styles.optionalColumn}>{team.pointsFor ?? 0}</td>
+                    <td className={styles.optionalColumn}>{team.pointsAgainst ?? 0}</td>
+                    <td className={differential >= 0 ? styles.positiveDiff : styles.negativeDiff}>
+                      {differential > 0 ? "+" : ""}{differential}
+                    </td>
+                    <td className={styles.divisionColumn}>{team.division}</td>
+                  </tr>
+                );
+              })
+            ) : (
+              <tr>
+                <td className={styles.tableEmptyCell} colSpan={9}>
+                  <h2>No standings available</h2>
+                  <p>Standings will appear here when competition results are available.</p>
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
-      <div className={styles.tableNote}>
-        <span className={styles.playoffKey} aria-hidden="true" />
-        Top six positions highlighted
-      </div>
+      {rows.length > 0 && (
+        <div className={styles.tableNote}>
+          <span className={styles.playoffKey} aria-hidden="true" />
+          Top six positions highlighted
+        </div>
+      )}
     </>
   );
 }

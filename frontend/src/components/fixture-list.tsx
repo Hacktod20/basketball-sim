@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { getLiveMinute, getLivePeriodLabel } from "@/lib/game-clock";
-import { getTeam, matchDetails, type PreviewGame, type Team } from "@/lib/preview-data";
+import type { Game, Team } from "@/lib/basketball-data";
 import { TeamMark } from "./team-mark";
 
 import styles from "./fixture-list.module.css";
@@ -16,11 +16,11 @@ function FixtureRow({
   game,
   showDateInsteadOfFinished,
 }: {
-  game: PreviewGame;
+  game: Game;
   showDateInsteadOfFinished: boolean;
 }) {
-  const home = getTeam(game.homeTeamId);
-  const away = getTeam(game.awayTeamId);
+  const home = game.homeTeam;
+  const away = game.awayTeam;
 
   if (!home || !away) return null;
 
@@ -97,15 +97,14 @@ function FixtureRow({
     </>
   );
 
-  if (matchDetails[game.id]) {
-    return (
-      <Link className={`${styles.resultGame} ${styles.resultGameLink}`} href={`/matches/${game.id}`}>
-        {content}
-      </Link>
-    );
-  }
-
-  return <article className={styles.resultGame}>{content}</article>;
+  return (
+    <Link
+      className={`${styles.resultGame} ${styles.resultGameLink}`}
+      href={`/matches/${game.id}`}
+    >
+      {content}
+    </Link>
+  );
 }
 
 export function FixtureList({
@@ -115,7 +114,7 @@ export function FixtureList({
   groupByDate = true,
   showDateInsteadOfFinished = false,
 }: {
-  games: PreviewGame[];
+  games: Game[];
   emptyTitle: string;
   emptyMessage?: string;
   groupByDate?: boolean;
@@ -130,7 +129,7 @@ export function FixtureList({
     );
   }
 
-  const grouped = games.reduce<Record<string, PreviewGame[]>>((groups, game) => {
+  const grouped = games.reduce<Record<string, Game[]>>((groups, game) => {
     groups[game.date] = [...(groups[game.date] ?? []), game];
     return groups;
   }, {});

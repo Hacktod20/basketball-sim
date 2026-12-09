@@ -88,16 +88,29 @@ basketball-sim-api
 - `GET /api/world` - world time and fixture/match counts.
 - `GET /api/fixtures?status=scheduled&limit=100` - scheduled fixtures.
 - `GET /api/matches?status=running&limit=100` - active match summaries.
+- `GET /api/standings` - completed-result standings.
+- `GET /api/teams` and `/api/teams/{team_id}` - team records and roster profiles.
+- `GET /api/players?limit=500` and `/api/players/{player_id}` - imported
+  player profiles/history and simulated recent box scores.
 - `GET /api/matches/{match_id}` - authoritative match state.
 - `GET /api/matches/{match_id}/players` - live/final box scores.
 - `GET /api/matches/{match_id}/events?after=0&limit=200` - ordered event replay.
-- `GET /api/matches/{match_id}/events?stream=1&after=0` - SSE reconnect stream.
-- `GET /api/standings` - completed-result standings.
-- `GET /api/teams` and `/api/teams/{team_id}` - teams and roster profiles.
-- `GET /api/players/{player_id}` - profile and recent match statistics.
+- `GET /api/events?match_id={match_id}&after=0&limit=200` - same event query
+  via the match ID query parameter.
+- `GET /api/matches/{match_id}/events?stream=1&after=0` - SSE prototype.
+  It polls PostgreSQL once per second per connection and does not yet honor
+  `Last-Event-ID`; `after` must be supplied as a query cursor.
 
-The API binds to loopback by default. Put a separately secured reverse proxy
-in front of it before remote access; do not expose PostgreSQL.
+The API binds to loopback by default. It implements read-only GET handlers;
+that is not a public-access policy. The API currently has no authentication,
+authorization, CORS allowlist, or rate limiting, and some read responses
+contain internal or source-derived fields. Review
+[API Security & Access-Control Review](./api-security-review.md) before any
+remote exposure. Put a separately secured HTTPS reverse proxy in front of it;
+do not expose PostgreSQL.
+
+See the complete source-verified [Observer API Reference](./api-reference.md)
+and the proposed [Real-Time Streaming Architecture](./realtime-streaming-architecture.md).
 
 ## Controlled first-match smoke test
 

@@ -103,6 +103,32 @@ CREATE TABLE IF NOT EXISTS match_events (
 );
 CREATE INDEX IF NOT EXISTS match_events_sequence_idx
     ON match_events(match_id, sequence);
+CREATE INDEX IF NOT EXISTS match_events_world_idx
+    ON match_events(world_id, match_id, sequence);
+
+CREATE TABLE IF NOT EXISTS world_activity (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    world_id text NOT NULL REFERENCES worlds(id),
+    activity_type text NOT NULL,
+    match_id text,
+    match_event_id text,
+    match_sequence bigint,
+    occurred_at timestamptz NOT NULL,
+    payload jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE UNIQUE INDEX IF NOT EXISTS world_activity_match_event_idx
+    ON world_activity(world_id, match_event_id)
+    WHERE match_event_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS world_activity_cursor_idx
+    ON world_activity(world_id, id);
+
+CREATE TABLE IF NOT EXISTS api_match_event_cursors (
+    world_id text NOT NULL REFERENCES worlds(id),
+    match_id text NOT NULL REFERENCES matches(id),
+    last_sequence bigint NOT NULL DEFAULT 0,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (world_id, match_id)
+);
 
 CREATE TABLE IF NOT EXISTS player_box_scores (
     world_id text NOT NULL,
@@ -123,6 +149,8 @@ CREATE TABLE IF NOT EXISTS player_box_scores (
     personal_fouls integer NOT NULL DEFAULT 0,
     PRIMARY KEY (match_id, player_id)
 );
+CREATE INDEX IF NOT EXISTS player_box_scores_player_match_idx
+    ON player_box_scores(player_id, match_id);
 ALTER TABLE player_box_scores
     ADD COLUMN IF NOT EXISTS minutes_seconds integer NOT NULL DEFAULT 0;
 ALTER TABLE player_box_scores
@@ -389,7 +417,7 @@ def migrate() -> None:
             cursor.execute(
                 """
                 INSERT INTO schema_migrations(version)
-                VALUES (3),(4)
+                VALUES (3),(4),(5)
                 ON CONFLICT (version) DO NOTHING
                 """
             )

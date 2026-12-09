@@ -145,25 +145,6 @@
   object-fit: contain;
 }
 
-.sidebarFooter {
-  display: flex;
-  min-height: 57px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 18px;
-  border-top: 1px solid var(--line);
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.previewDot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--warning);
-}
-
 .workspace {
   min-width: 0;
   min-height: 100vh;
@@ -240,10 +221,6 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 3px;
     padding: 0 10px 9px;
-  }
-
-  .sidebarFooter {
-    display: none;
   }
 
   .navLink {

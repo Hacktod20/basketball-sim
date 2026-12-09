@@ -96,6 +96,150 @@
   color: var(--accent);
 }
 
+.connectionState {
+  color: var(--text-subtle);
+  font-size: 9px;
+  text-transform: capitalize;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.boxScoreTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.boxScoreTable th,
+.boxScoreTable td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.boxScoreTable thead th {
+  color: var(--text-subtle);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.boxScoreTable th:first-child,
+.boxScoreTable td:first-child {
+  text-align: left;
+}
+
+.boxScoreTable tbody th {
+  font-weight: 550;
+}
+
+.boxScoreTable tbody th a,
+.lineupRow a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.boxScoreTable tbody th a:hover,
+.lineupRow a:hover {
+  color: var(--accent);
+}
+
+.boxScoreTable small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-subtle);
+  font-size: 9px;
+  font-weight: 450;
+}
+
+.lineupPanel {
+  display: grid;
+  gap: 8px;
+  padding: 18px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.lineupPanel h2 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.lineupRow {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.3fr) minmax(0, 1fr);
+  gap: 12px;
+  color: var(--text);
+  font-size: 10px;
+}
+
+.lineupRow span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.lineupRow a {
+  overflow-wrap: anywhere;
+}
+
+.playByPlay {
+  padding: 4px 20px 20px;
+}
+
+.eventList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eventRow {
+  display: grid;
+  grid-template-columns: 102px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.eventRow time {
+  color: var(--text-subtle);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.eventRow strong {
+  color: var(--accent);
+  text-align: right;
+}
+
+.loadMore {
+  display: block;
+  min-height: 38px;
+  margin: 16px auto 0;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.loadMore:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .liveMinute {
   display: inline-block;
   font-variant-numeric: tabular-nums;

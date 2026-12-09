@@ -618,6 +618,11 @@ def start_fixture(
                 "UPDATE fixtures SET status='finished',completed_at=now() WHERE id=%s",
                 (fixture_id,),
             )
+        if progress.events:
+            cursor.execute(
+                "SELECT pg_notify('basketball_match_events', %s)",
+                (fixture_id,),
+            )
     return True
 
 
@@ -702,6 +707,11 @@ def advance_match(match_id: str, worker_id: str) -> bool:
                 WHERE id=%s AND status='running'
                 """,
                 (fixture_id,),
+            )
+        if progress.events:
+            cursor.execute(
+                "SELECT pg_notify('basketball_match_events', %s)",
+                (match_id,),
             )
     return True
 

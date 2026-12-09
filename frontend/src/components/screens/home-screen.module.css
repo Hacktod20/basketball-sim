@@ -5,6 +5,19 @@
   background: var(--surface);
 }
 
+.worldSummary {
+  margin: -10px 0 14px;
+  color: var(--text-subtle);
+  font-size: 10px;
+  font-weight: 550;
+}
+
+.dataError {
+  margin: 0 0 12px;
+  color: var(--danger, #ef6b78);
+  font-size: 12px;
+}
+
 .dateHeading {
   display: flex;
   min-height: 46px;
@@ -244,6 +257,53 @@
 
 .upcomingList {
   padding: 3px 14px 6px;
+}
+
+.railEmpty {
+  margin: 0;
+  padding: 16px 14px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.activityConnection {
+  color: var(--text-subtle);
+  font-size: 9px;
+}
+
+.activityList {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0 14px;
+  list-style: none;
+}
+
+.activityItem {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.activityItem:last-child {
+  border-bottom: 0;
+}
+
+.activityItem a {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.activityItem a:hover {
+  color: var(--accent);
 }
 
 .upcomingItem {

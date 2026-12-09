@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import logging
 import mimetypes
 import os
+import queue
+import signal
+import threading
 import time
+from collections import deque
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,12 +20,56 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import psycopg
 
+from basketball_sim.runtime.api_v1 import handle_v1
 from basketball_sim.runtime.database import connect
+from basketball_sim.runtime.event_stream import (
+    EVENT_HUB,
+    WORLD_ID,
+    ConnectionLimitError,
+    _public_event,
+)
 
-WORLD_ID = os.environ.get("BASKETBALL_SIM_WORLD_ID", "fictional-nba-world-1")
+LOGGER = logging.getLogger(__name__)
+ALLOWED_ORIGIN = os.environ.get(
+    "BASKETBALL_SIM_ALLOWED_ORIGIN", "https://basketball.uselog.xyz"
+)
+
+
+class RateLimiter:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._requests: dict[str, deque[float]] = {}
+        self.limit = int(os.environ.get("BASKETBALL_SIM_API_RATE_LIMIT", "120"))
+        self.window_seconds = 60.0
+        if not 1 <= self.limit <= 10_000:
+            raise ValueError("BASKETBALL_SIM_API_RATE_LIMIT must be between 1 and 10000")
+
+    def allow(self, client_ip: str) -> bool:
+        now = time.monotonic()
+        oldest = now - self.window_seconds
+        with self._lock:
+            if len(self._requests) > 10_000:
+                self._requests = {
+                    key: requests
+                    for key, requests in self._requests.items()
+                    if requests and requests[-1] > oldest
+                }
+            requests = self._requests.setdefault(client_ip, deque())
+            while requests and requests[0] <= oldest:
+                requests.popleft()
+            if len(requests) >= self.limit:
+                return False
+            requests.append(now)
+            return True
+
+
+API_RATE_LIMITER = RateLimiter()
 
 
 def json_response(handler: BaseHTTPRequestHandler, status: int, payload: object) -> None:
+    if isinstance(handler, Handler):
+        handler.send_json(status, payload)
+        return
     body = json.dumps(payload, sort_keys=True, default=_json_default).encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json")
@@ -43,25 +93,77 @@ def rows_as_dicts(
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "BasketballSimObserver/0.1"
+    server_version = "BasketballSim"
+    sys_version = ""
+
+    def send_json(
+        self,
+        status: int,
+        payload: object,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        body = json.dumps(payload, sort_keys=True, default=_json_default).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Vary", "Origin")
+        origin = self.headers.get("Origin")
+        if origin == ALLOWED_ORIGIN:
+            self.send_header("Access-Control-Allow-Origin", ALLOWED_ORIGIN)
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self._response_started = True
+        self.wfile.write(body)
 
     def do_GET(self) -> None:
+        if len(self.path) > 4096:
+            self.send_json(414, {"error": {"code": "uri_too_long", "message": "URI too long"}})
+            return
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         query = parse_qs(parsed.query)
+        if path.startswith("/api/v1/"):
+            client_ip = self._client_ip()
+            if not API_RATE_LIMITER.allow(client_ip):
+                self.send_json(
+                    429,
+                    {"error": {"code": "rate_limited", "message": "Too many requests"}},
+                    {"Retry-After": "60"},
+                )
+                return
+            try:
+                handle_v1(self, path, query)
+            except psycopg.Error as error:
+                LOGGER.error("API database request failed (%s)", type(error).__name__)
+                if not getattr(self, "_response_started", False):
+                    self.send_json(
+                        503,
+                        {"error": {
+                            "code": "service_unavailable",
+                            "message": "The requested data is temporarily unavailable",
+                        }},
+                    )
+            return
 
         if path == "/":
-            public_root = Path(__file__).resolve().parents[3] / "frontend" / "public" / "index.html"
-            body = public_root.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self.send_json(200, {
+                "service": "Basketball Sim API",
+                "versioned_api": "/api/v1",
+            })
             return
         if path == "/health":
-            json_response(self, 200, {"status": "alive"})
+            self.send_json(200, {"status": "alive"})
+            return
+        if path.startswith("/api/"):
+            self.send_json(410, {
+                "error": {
+                    "code": "api_version_required",
+                    "message": "Use the versioned API under /api/v1",
+                }
+            })
             return
         if path.startswith("/assets/nba/"):
             self._asset(path)
@@ -89,7 +191,10 @@ class Handler(BaseHTTPRequestHandler):
                     )
                     row = cursor.fetchone()
             except psycopg.Error as error:
-                json_response(self, 503, {"status": "degraded", "error": str(error)})
+                LOGGER.error("Readiness database check failed (%s)", type(error).__name__)
+                json_response(self, 503, {
+                    "status": "degraded", "error": "database_unavailable"
+                })
                 return
             if row is None:
                 json_response(self, 503, {"status": "not_initialized"})
@@ -99,12 +204,19 @@ class Handler(BaseHTTPRequestHandler):
                 heartbeat_at is not None
                 and (datetime.now(heartbeat_at.tzinfo) - heartbeat_at).total_seconds() < 10
             )
-            status = "ready" if row[0] == "running" and fresh and row[3] > 0 else "degraded"
+            stream_stats = EVENT_HUB.stats()
+            status = (
+                "ready"
+                if row[0] == "running" and fresh and row[3] > 0
+                and stream_stats["listener_connected"]
+                else "degraded"
+            )
             json_response(self, 200 if status == "ready" else 503, {
                 "status": status,
                 "world_time": row[1].isoformat(),
                 "last_runtime_heartbeat": heartbeat_at.isoformat() if heartbeat_at else None,
                 "match_workers": row[3],
+                "event_stream": stream_stats,
             })
             return
 
@@ -179,6 +291,423 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         json_response(self, 404, {"error": "not found"})
+
+    def do_OPTIONS(self) -> None:
+        origin = self.headers.get("Origin")
+        if origin != ALLOWED_ORIGIN or not self.path.startswith("/api/v1/"):
+            self.send_json(403, {
+                "error": {"code": "origin_not_allowed", "message": "Origin not allowed"}
+            })
+            return
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", ALLOWED_ORIGIN)
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header(
+            "Access-Control-Allow-Headers", "Accept, Content-Type, Last-Event-ID"
+        )
+        self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Vary", "Origin")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self) -> None:
+        self._method_not_allowed()
+
+    def do_HEAD(self) -> None:
+        self._method_not_allowed()
+
+    def do_PUT(self) -> None:
+        self._method_not_allowed()
+
+    def do_PATCH(self) -> None:
+        self._method_not_allowed()
+
+    def do_DELETE(self) -> None:
+        self._method_not_allowed()
+
+    def _method_not_allowed(self) -> None:
+        self.send_json(
+            405,
+            {"error": {"code": "method_not_allowed", "message": "Method not allowed"}},
+            {"Allow": "GET, OPTIONS"},
+        )
+
+    def _client_ip(self) -> str:
+        remote = self.client_address[0]
+        if remote in {"127.0.0.1", "::1"}:
+            forwarded = self.headers.get("X-Real-IP", "")
+            try:
+                return str(ipaddress.ip_address(forwarded))
+            except ValueError:
+                pass
+        return remote
+
+    def _stream_cursor(self, query: dict[str, list[str]]) -> int:
+        header_cursor = self.headers.get("Last-Event-ID")
+        values = query.get("after")
+        if header_cursor is not None:
+            raw = header_cursor.strip()
+        elif values is None:
+            raw = "0"
+        elif len(values) == 1:
+            raw = values[0]
+        else:
+            raise ValueError("after must be provided once")
+        try:
+            cursor = int(raw)
+        except ValueError as error:
+            raise ValueError("event cursor must be an integer") from error
+        if not 0 <= cursor <= 2**63 - 1:
+            raise ValueError("event cursor is out of range")
+        return cursor
+
+    def _send_sse_headers(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache, no-transform")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Vary", "Origin")
+        if self.headers.get("Origin") == ALLOWED_ORIGIN:
+            self.send_header("Access-Control-Allow-Origin", ALLOWED_ORIGIN)
+        self.end_headers()
+        self._response_started = True
+        self.connection.settimeout(30)
+
+    def _write_sse(self, event_type: str, payload: dict[str, object], event_id: int | None) -> None:
+        if event_id is not None:
+            self.wfile.write(f"id: {event_id}\n".encode())
+        self.wfile.write(f"event: {event_type}\n".encode())
+        data = json.dumps(payload, separators=(",", ":"), default=_json_default)
+        self.wfile.write(
+            f"data: {data}\n\n".encode()
+        )
+        self.wfile.flush()
+
+    def _match_projection(self, match_id: str) -> dict[str, object] | None:
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT COALESCE(m.status,f.status),
+                       COALESCE(m.home_points,0),COALESCE(m.away_points,0),
+                       COALESCE(m.period,0),COALESCE(m.event_sequence,0),
+                       m.snapshot,m.started_at,m.finished_at
+                FROM fixtures f
+                LEFT JOIN matches m ON m.fixture_id=f.id AND m.world_id=f.world_id
+                WHERE f.world_id=%s AND (m.id=%s OR f.id=%s)
+                """,
+                (WORLD_ID, match_id, match_id),
+            )
+            row = cursor.fetchone()
+        if row is None:
+            return None
+        snapshot = row[5] if isinstance(row[5], dict) else {}
+        return {
+            "status": row[0],
+            "home_points": row[1],
+            "away_points": row[2],
+            "period": row[3],
+            "game_clock_remaining_seconds": snapshot.get("clock"),
+            "event_sequence": row[4],
+            "started_at": row[6],
+            "finished_at": row[7],
+        }
+
+    def _match_event_page(
+        self, match_id: str, after: int, limit: int = 50
+    ) -> list[tuple[Any, ...]]:
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT sequence,event_id,event_type,period,
+                       game_clock_remaining_seconds,team_id,player_id,points,
+                       details,committed_at
+                FROM match_events
+                WHERE world_id=%s AND match_id=%s AND sequence>%s
+                ORDER BY sequence LIMIT %s
+                """,
+                (WORLD_ID, match_id, after, limit),
+            )
+            return cursor.fetchall()
+
+    def _send_match_batch(
+        self,
+        match_id: str,
+        rows: list[tuple[Any, ...]],
+        projection: dict[str, object],
+    ) -> int:
+        events = [_public_event(row[:9]) for row in rows]
+        last_sequence = int(rows[-1][0])
+        self._write_sse(
+            "match_update",
+            {
+                "schema_version": 1,
+                "match_id": match_id,
+                "events": events,
+                "match_state": projection,
+                "box_score_version": projection["event_sequence"],
+            },
+            last_sequence,
+        )
+        return last_sequence
+
+    def _send_match_reset(self, match_id: str, current_sequence: int) -> None:
+        self._write_sse(
+            "reset",
+            {
+                "schema_version": 1,
+                "match_id": match_id,
+                "reason": "sequence_gap",
+                "required_snapshot_sequence": current_sequence,
+            },
+            None,
+        )
+
+    def stream_match(self, match_id: str, query: dict[str, list[str]]) -> None:
+        try:
+            after = self._stream_cursor(query)
+        except ValueError as error:
+            self.send_json(
+                400,
+                {"error": {"code": "invalid_cursor", "message": str(error)}},
+            )
+            return
+        projection = self._match_projection(match_id)
+        if projection is None:
+            self.send_json(
+                404,
+                {"error": {"code": "match_not_found", "message": "Match not found"}},
+            )
+            return
+        sequence_value = projection.get("event_sequence")
+        if not isinstance(sequence_value, int):
+            self.send_json(
+                500,
+                {"error": {
+                    "code": "invalid_match_state",
+                    "message": "Match event sequence is unavailable",
+                }},
+            )
+            return
+        current_sequence = sequence_value
+        if self.headers.get("Last-Event-ID") is None and "after" not in query:
+            after = current_sequence
+        if after > current_sequence:
+            self.send_json(
+                409,
+                {
+                    "error": {
+                        "code": "cursor_ahead",
+                        "message": "Event cursor is ahead of the match",
+                    }
+                },
+            )
+            return
+        try:
+            subscriber = EVENT_HUB.subscribe(
+                "match", match_id, self._client_ip(), after
+            )
+        except ConnectionLimitError:
+            self.send_json(
+                429,
+                {"error": {
+                    "code": "sse_connection_limit",
+                    "message": "Live connection limit reached",
+                }},
+                {"Retry-After": "10"},
+            )
+            return
+        try:
+            self._send_sse_headers()
+            last_sent = after
+            while True:
+                rows = self._match_event_page(match_id, last_sent)
+                if rows:
+                    if int(rows[0][0]) != last_sent + 1:
+                        self._send_match_reset(match_id, current_sequence)
+                        return
+                    for previous, current in zip(rows, rows[1:], strict=False):
+                        if int(current[0]) != int(previous[0]) + 1:
+                            self._send_match_reset(match_id, current_sequence)
+                            return
+                    projection = self._match_projection(match_id)
+                    if projection is None:
+                        return
+                    last_sent = self._send_match_batch(match_id, rows, projection)
+                    continue
+                if last_sent < current_sequence:
+                    self._send_match_reset(match_id, current_sequence)
+                    return
+                break
+
+            while not subscriber.closed.is_set():
+                try:
+                    message = subscriber.queue.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                    continue
+                raw_events = message.get("events")
+                raw_projection = message.get("match_state")
+                if not isinstance(raw_events, list) or not isinstance(raw_projection, dict):
+                    continue
+                events = [
+                    event for event in raw_events
+                    if isinstance(event, dict)
+                    and isinstance(event.get("sequence"), int)
+                    and int(event["sequence"]) > last_sent
+                ]
+                if not events:
+                    continue
+                if int(events[0]["sequence"]) != last_sent + 1:
+                    self._send_match_reset(
+                        match_id, int(raw_projection["event_sequence"])
+                    )
+                    return
+                if any(
+                    int(current["sequence"]) != int(previous["sequence"]) + 1
+                    for previous, current in zip(events, events[1:], strict=False)
+                ):
+                    self._send_match_reset(
+                        match_id, int(raw_projection["event_sequence"])
+                    )
+                    return
+                last_sent = int(events[-1]["sequence"])
+                self._write_sse(
+                    "match_update",
+                    {
+                        "schema_version": 1,
+                        "match_id": match_id,
+                        "events": events,
+                        "match_state": raw_projection,
+                        "box_score_version": raw_projection.get("event_sequence"),
+                    },
+                    last_sent,
+                )
+        except psycopg.Error as error:
+            LOGGER.warning("match stream replay failed (%s)", type(error).__name__)
+            if getattr(self, "_response_started", False):
+                try:
+                    self._write_sse(
+                        "stream_error",
+                        {"code": "temporarily_unavailable", "recoverable": True},
+                        None,
+                    )
+                except OSError:
+                    return
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+            return
+        finally:
+            EVENT_HUB.unsubscribe(subscriber)
+
+    def _world_activity_page(self, after: int, limit: int = 50) -> list[tuple[Any, ...]]:
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id,activity_type,match_id,match_event_id,match_sequence,
+                       occurred_at,payload
+                FROM world_activity
+                WHERE world_id=%s AND id>%s
+                ORDER BY id LIMIT %s
+                """,
+                (WORLD_ID, after, limit),
+            )
+            return cursor.fetchall()
+
+    def _send_world_activity(self, row: tuple[Any, ...]) -> int:
+        self._write_sse(
+            "world_activity",
+            {
+                "schema_version": 1,
+                "id": row[0],
+                "type": row[1],
+                "match_id": row[2],
+                "event_id": row[3],
+                "match_sequence": row[4],
+                "occurred_at": row[5],
+                "payload": row[6],
+            },
+            int(row[0]),
+        )
+        return int(row[0])
+
+    def stream_world(self, query: dict[str, list[str]]) -> None:
+        try:
+            after = self._stream_cursor(query)
+        except ValueError as error:
+            self.send_json(
+                400,
+                {"error": {"code": "invalid_cursor", "message": str(error)}},
+            )
+            return
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT COALESCE(max(id),0) FROM world_activity WHERE world_id=%s",
+                (WORLD_ID,),
+            )
+            cursor_row = cursor.fetchone()
+            current_cursor = int(cursor_row[0]) if cursor_row else 0
+        if self.headers.get("Last-Event-ID") is None and "after" not in query:
+            after = current_cursor
+        if after > current_cursor:
+            self.send_json(
+                409,
+                {"error": {"code": "cursor_ahead", "message": "Activity cursor is ahead"}},
+            )
+            return
+        try:
+            subscriber = EVENT_HUB.subscribe(
+                "world", WORLD_ID, self._client_ip(), after
+            )
+        except ConnectionLimitError:
+            self.send_json(
+                429,
+                {"error": {
+                    "code": "sse_connection_limit",
+                    "message": "Live connection limit reached",
+                }},
+                {"Retry-After": "10"},
+            )
+            return
+        try:
+            self._send_sse_headers()
+            last_sent = after
+            while True:
+                rows = self._world_activity_page(last_sent)
+                for row in rows:
+                    if int(row[0]) <= last_sent:
+                        continue
+                    last_sent = self._send_world_activity(row)
+                if len(rows) < 50:
+                    break
+            while not subscriber.closed.is_set():
+                try:
+                    activity = subscriber.queue.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                    continue
+                activity_id = activity.get("id")
+                if not isinstance(activity_id, int) or activity_id <= last_sent:
+                    continue
+                self._write_sse("world_activity", activity, activity_id)
+                last_sent = activity_id
+        except psycopg.Error as error:
+            LOGGER.warning("world stream replay failed (%s)", type(error).__name__)
+            if getattr(self, "_response_started", False):
+                try:
+                    self._write_sse(
+                        "stream_error",
+                        {"code": "temporarily_unavailable", "recoverable": True},
+                        None,
+                    )
+                except OSError:
+                    return
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+            return
+        finally:
+            EVENT_HUB.unsubscribe(subscriber)
 
     def _fixtures(self, query: dict[str, list[str]]) -> None:
         status = query.get("status", [""])[0]
@@ -621,11 +1150,27 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return value
 
+class ObserverHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    block_on_close = False
+    request_queue_size = 64
+
+
 def main() -> None:
     host = os.environ.get("BASKETBALL_SIM_API_HOST", "127.0.0.1")
     port = int(os.environ.get("BASKETBALL_SIM_API_PORT", "8080"))
-    server = ThreadingHTTPServer((host, port), Handler)
+    server = ObserverHTTPServer((host, port), Handler)
+    EVENT_HUB.start()
+
+    def request_shutdown(_signum: int, _frame: Any) -> None:
+        threading.Thread(target=server.shutdown, name="api-shutdown", daemon=True).start()
+
+    previous_sigterm = signal.signal(signal.SIGTERM, request_shutdown)
+    previous_sigint = signal.signal(signal.SIGINT, request_shutdown)
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
+        EVENT_HUB.stop()
         server.server_close()
+        signal.signal(signal.SIGTERM, previous_sigterm)
+        signal.signal(signal.SIGINT, previous_sigint)

@@ -1,46 +1,43 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { DateSelector } from "@/components/date-selector";
 import { FixtureList } from "@/components/fixture-list";
 import { PageHeading } from "@/components/page-heading";
-import { games } from "@/lib/preview-data";
+import { useApiResource, type ApiPage } from "@/lib/api-client";
+import {
+  mapApiFixture,
+  type ApiFixtureDto,
+} from "@/lib/basketball-data";
 
 import layoutStyles from "@/components/fixture-list-layout.module.css";
 import styles from "./results-screen.module.css";
 
-const completedGames = games
-  .filter((game) => game.status === "final");
-
 function toDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function getLatestResultsDate() {
-  const latestDate = completedGames.reduce<string | undefined>(
-    (latest, game) => (latest === undefined || game.date > latest ? game.date : latest),
-    undefined,
-  );
-  const [year, month, day] = (latestDate ?? "2026-12-08").split("-").map(Number);
-
-  return new Date(year, month - 1, day);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
 export function ResultsScreen() {
-  const [selectedDate, setSelectedDate] = useState(getLatestResultsDate);
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
   const selectedDateKey = toDateKey(selectedDate);
-  const visibleGames = useMemo(
-    () => completedGames.filter((game) => game.date === selectedDateKey),
-    [selectedDateKey],
+  const resource = useApiResource<ApiPage<ApiFixtureDto>>(
+    `/fixtures?status=finished&date=${selectedDateKey}&timezone=America%2FNew_York&limit=100`,
   );
+  const completedGames = resource.data?.data.map(mapApiFixture) ?? [];
+  const visibleGames = completedGames.filter((game) => game.date === selectedDateKey);
   const selectedDateLabel = selectedDate.toLocaleDateString("en", {
     weekday: "long",
     month: "long",
     day: "numeric",
+    timeZone: "America/New_York",
   });
 
   return (
@@ -60,8 +57,24 @@ export function ResultsScreen() {
         <div className={layoutStyles.fixtureList}>
           <FixtureList
             games={visibleGames}
-            emptyTitle="No completed games"
-            emptyMessage="There are no completed games for this date."
+            emptyTitle={
+              resource.error
+                ? "Results could not be loaded"
+                : resource.isLoading
+                  ? "Loading results"
+                  : completedGames.length === 0
+                ? "No results available yet"
+                : "No completed games for this date"
+            }
+            emptyMessage={
+              resource.error
+                ? resource.error
+                : resource.isLoading
+                  ? "Reading completed results from the simulation world."
+                  : completedGames.length === 0
+                ? "Completed game results will appear here when available."
+                : "Choose another date to browse completed games."
+            }
             groupByDate={false}
             showDateInsteadOfFinished
           />

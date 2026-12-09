@@ -15,7 +15,7 @@ current state and keep the older document as historical context.
 
 | Item | Verified state |
 |---|---|
-| Last updated | 2026-12-09T03:55:14Z. Production match evidence was sampled through 2026-12-09T00:40:27Z; the UI work below used local preview data only. |
+| Last updated | 2026-12-09T07:40:32Z. Production match evidence was sampled through 2026-12-09T00:40:27Z; this frontend update removes local sample data and does not change production. |
 | Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). |
 | Deployed code | Commit `507e4cdfba2ae80cf3de75c922366b554c234a76`; the live EC2 checkout was clean at this commit. Documentation commits do not alter the deployment. |
 | Deployment status | EC2 and status checks were running/OK; PostgreSQL, coordinator, worker@1, and API were active with zero systemd restarts at 2026-12-09 00:07 UTC. Fresh DB heartbeats and an advancing clock were confirmed at 00:40 UTC. No frontend code is deployed. |
@@ -23,9 +23,9 @@ current state and keep the older document as historical context.
 | World | `fictional-nba-world-1` is marked `running`; clock was advancing at 00:40 UTC. The first regular-season game, MIA-BKN, autonomously finished 76-73 at 00:33:59.442621Z; 1,229 regular-season fixtures remained scheduled at the 00:40 sample. The validation exhibition is also finished. |
 | Infrastructure | AWS account `611491981409`, region `us-east-1`; EC2 `i-06cc16e0a6cdf58a6`, `t3a.medium`, Amazon Linux 2023.12.20261204. PostgreSQL and application processes run on this one host. |
 | Current runtime clock setting | `BASKETBALL_SIM_TIME_SCALE=60` in the active services. This is accelerated relative to the intended real-world-paced world; it is not broadcast-time accurate. |
-| Frontend | `frontend/` contains a Next.js 16.5.1 App Router interface prototype with strict TypeScript, CSS Modules, GSAP 3.15.1, and MUI icons. The dark-blue Games view retains its mobile date-selector card with an active underline; game cards show team names and aligned scores without abbreviations or period breakdowns, and link across the whole card when match details exist. The mobile main navigation uses supplied basketball, calendar, and results icons, with a short active/hover underline. Results shares Schedule's boxed fixture-list design and date selector; the centered selector filters results by day and each game shows its date in place of status, with Match Center links where detail data exists. Standings retains NBA conference sorting and available preview metrics, with aligned numeric columns and unboxed ranks. All current routes have layout-matched loading skeletons; preview data is synchronous, so these route fallbacks are primarily ready for future API loading. GSAP provides a reduced-motion-aware court-line sweep on route changes. Schedule and Match Center retain their existing layouts and live indicators. Other screens remain local preview data. There is no production API integration or deployment. |
-| Most recently completed task | Added a centered, Schedule-style date selector above Results to filter games by day. |
-| Outstanding work | Verify the past-due PHI-IND fixture from a new read-only production sample; persist `matches.started_at`; build fair backlog handling and round/season progression; test active-match recovery in a disposable environment; establish encrypted backups. Frontend preview data must be replaced with API-backed data before production use. |
+| Frontend | `frontend/` contains a Next.js 16.5.1 App Router interface prototype with strict TypeScript, CSS Modules, GSAP 3.15.1, and MUI icons. Its dark-blue Games, Schedule, Results, Standings, Teams, and Match Center designs are retained, but all embedded sample fixtures, team records, scores, player lines, events, and meetings have been removed. `src/lib/basketball-data.ts` contains typed data contracts and empty collections; routes render empty states until real data is provided. Games, Schedule, and Results date controls use the current date. The mobile navigation uses supplied basketball, calendar, and results icons with a short active/hover underline. Results shares Schedule's boxed fixture-list design and centered date selector. The competition selector reports that no competitions are available. Loading skeletons remain for future asynchronous data; GSAP provides a reduced-motion-aware court-line sweep. The frontend is not connected to the production API or deployed. |
+| Most recently completed task | Removed all frontend mock data and prepared responsive empty states across the routes. |
+| Outstanding work | Verify the past-due PHI-IND fixture from a new read-only production sample; persist `matches.started_at`; build fair backlog handling and round/season progression; test active-match recovery in a disposable environment; establish encrypted backups. Connect the empty frontend data boundary to the read-only API before production use. |
 | Exact next action | If resuming the production audit, verify PHI-IND fixture `43a8e643401127416c7b03a9f87456b6` after its 2026-12-09 01:00 UTC tip-off. The bounded monitor ended before tip-off, so its later status remains unknown. Do not start it manually or change production. |
 
 ### Quick operational access
@@ -173,7 +173,7 @@ verified on the host.
 | Player data | Canonical NBA player identities, imported history, current daily-roster snapshot, derived profiles and 30 team asset mappings are in PostgreSQL/repository. Current roster coverage is 526/526 profiles. | Profile ratings are estimates. Twelve current players have no observed historical statistical sample. Rights to source records and logo redistribution remain unverified. |
 | Persistence | PostgreSQL transactions persist ordered events, match snapshot/state, box-score projection, result and standings updates. Unique `(match_id, sequence)` and unique `event_id` constraints exist. | No verified off-host backup/restore. No demonstrated production database restore or failover. |
 | API and observer | Read-only JSON, replay and SSE routes; loopback server and the existing static observer page. The Python API serves `frontend/public/index.html` at `/`. | SSE queries PostgreSQL about once per second. The new Next.js app is separate, not wired to the API, and not deployed. No WebSocket/broker, public HTTPS endpoint, or user-facing load evidence. |
-| Next.js frontend | Next.js 16.5.1 App Router; strict TypeScript; regular CSS and CSS Modules; GSAP and MUI icons installed. Games, schedule, results, standings, teams, and match-center UI routes are implemented and build/lint/type-check pass. | UI content is local preview data and is not connected to the observer API or deployed. Existing Python-served observer files and team assets are preserved. |
+| Next.js frontend | Next.js 16.5.1 App Router; strict TypeScript; regular CSS and CSS Modules; GSAP and MUI icons installed. Games, schedule, results, standings, teams, and match-center UI routes are implemented with empty-data states and build/lint/type-check pass. | Typed frontend data collections are currently empty and are not connected to the observer API or deployed. Existing Python-served observer files and team assets are preserved. |
 | Competition | Regular-season standings update from completed simulated results. | NBA Cup, Play-In, playoff series, season completion, full tiebreakers, suspensions, and multi-world competition progression are not implemented. |
 | Operations | Systemd restarts services; live process/host state and one idle host reboot were checked. | No alerting/SLOs, central log setup, tested rollback, complete secrets-management review, or restore-tested backup policy. |
 
@@ -190,26 +190,33 @@ into reusable components and CSS Modules.
 The existing files in `public/` were intentionally preserved. In particular,
 the Python API serves `public/index.html` at its `/` route and serves its CSS,
 JavaScript, and NBA assets from that directory. Removing or relocating them
-would break the current observer service. They are not imported by the new
-Python observer; the new Next app reuses the repository's existing team-logo
-assets. No existing API service or production component was changed.
+would break the current observer service. The new Next app reuses repository
+team-logo assets. No existing API service or production component was changed.
 
-The interface is an isolated design preview. `src/lib/preview-data.ts` supplies
-the fixture, score, team-record, player-line, event, and meeting examples shown
-on screen. The sidebar and header mark the content as sample/preview data.
-Those scores, records, player names, and event descriptions are not a live feed
-and must not be presented as current production state. No API request, backend
-adapter, authentication, or frontend timer was added.
+The interface was originally an isolated design preview backed by
+`src/lib/preview-data.ts`. That mock dataset has since been removed. The current
+`src/lib/basketball-data.ts` defines typed contracts and exports empty team,
+game, and match-detail collections. Route designs remain in place and display
+empty states rather than fabricated records. The sidebar competition selector
+shows that competitions are not yet available. No API request, backend
+adapter, authentication, or frontend timer has been added; the Next.js app is
+still separate from the Python observer and is not deployed.
 
 The visual structure follows the supplied score-list and match-center
 references, with compact game cards and distinct detail tabs. The design omits
 betting/odds controls because the simulation engine exposes no odds data.
-Screen data is shaped around the existing observer capabilities for future
-integration: `/api/fixtures`, `/api/matches`, `/api/standings`, `/api/teams`,
-`/api/matches/{id}`, `/api/matches/{id}/players`, and
-`/api/matches/{id}/events` (including SSE). Match box-score fields currently
-available from the engine are points, field goals, threes, free throws,
-rebounds, assists, turnovers, minutes, and personal fouls.
+Screen data was initially shaped around the observer. The source-verified
+endpoint inventory, exact response fields, security review, data map, streaming
+recommendation, and roadmap are now documented in
+[`api-reference.md`](./api-reference.md),
+[`api-security-review.md`](./api-security-review.md),
+[`realtime-streaming-architecture.md`](./realtime-streaming-architecture.md),
+[`frontend-data-integration-map.md`](./frontend-data-integration-map.md), and
+[`api-implementation-roadmap.md`](./api-implementation-roadmap.md). The API
+offers read-only JSON and an SSE prototype; the Next.js app remains
+unintegrated. The SSE implementation polls PostgreSQL once per second per
+connection and does not honor `Last-Event-ID`. It must not be treated as a
+finished public streaming contract.
 
 | Dependency | Version verified | Purpose |
 |---|---:|---|
@@ -491,6 +498,19 @@ pickup was not verified by this sample.
   SSE.
 - SSE reads committed PostgreSQL events in sequence and checks for new rows
   every second. PostgreSQL, not the stream, is the permanent history.
+- Source audit found no simulation-mutating HTTP route: only `GET` is
+  implemented and handlers read PostgreSQL/disk. This does not make all
+  responses suitable for anonymous public access. There is no API
+  authentication, authorization, CORS policy, or rate limiting; `/ready`
+  exposes database exception text, and several responses contain internal or
+  source-derived fields. API is configured for loopback and the reviewed host
+  template has no ingress rules; live account exposure was not inspected for
+  this documentation task.
+- Complete audit deliverables and recommended phases are linked above. SSE is
+  recommended over WebSockets for the current one-way observer, but the
+  current per-connection PostgreSQL polling should be replaced with a
+  notification-woken event hub and durable cursor replay before frontend
+  integration.
 - The static observer is under `frontend/public/`; the system remains
   independent of that page being open.
 
@@ -1454,3 +1474,48 @@ Next-app lint excludes `public/`, and the legacy file was not changed.
   component, preserving its arrows and date picker. Results starts on its latest
   completed game date and filters the shared fixture list as the date changes.
   The selector sits above the results panel with responsive spacing and sizing.
+
+### 2026-12-09 - Remove frontend mock data
+
+- **Task:** Clear mock content sitewide while preserving the UI and preparing
+  for dynamic data with empty states.
+- **Implementation:** Removed embedded sample teams, games, records, scores,
+  period scores, players, events, and head-to-head meetings. Added a typed
+  `basketball-data.ts` boundary with empty collections, changed date defaults
+  from fixture dates to the current date, and added/updated empty states for
+  games, schedule, results, standings, teams, and unavailable match routes.
+  Removed the sample-data label and static competition option.
+- **Validation:** Mobile browser checks confirmed all six routes render without
+  sample records or horizontal overflow. Lint, TypeScript, production build,
+  and `git diff --check` passed. No API integration or production changes were
+  made.
+
+### 2026-12-09 - Observer API and streaming architecture audit
+
+- **Task:** Source-verify the observer API, evaluate access/security and
+  streaming, map its data to the empty Next.js frontend, and document a
+  staged implementation plan.
+- **Scope:** Read-only inspection of server, schema, runtime persistence,
+  frontend contracts, systemd template, and CloudFormation host template.
+  No API requests, production mutations, simulation changes, or infrastructure
+  changes were made. External references were reviewed from RFC 9110, OWASP,
+  MDN, PostgreSQL, NGINX, and AWS documentation. The AWS documentation MCP
+  did not initialize, so the official EC2 documentation was fetched directly.
+- **Findings:** `server.py` implements GET-only read handlers. No route invokes
+  simulation runtime operations or writes database state. The API is intended
+  to bind to loopback; the reviewed CloudFormation security group has no
+  ingress rules. No auth, CORS policy, or rate limiting exists in the source.
+  PostgreSQL persists sequenced events atomically with match progress. Current
+  SSE queries PostgreSQL once per second per connection, ignores
+  `Last-Event-ID`, and has no explicit connection/backpressure controls.
+- **Recommendation:** Keep public reads curated and same-origin through a
+  secured HTTPS proxy; use SSE for one-way updates after fixing cursor recovery
+  and replacing per-client polling with a notification-woken fan-out that
+  queries durable event rows. Do not add a broker until measured scale
+  requires it.
+- **Deliverables:** Added the API reference, security review, streaming
+  architecture, frontend data map, and implementation roadmap; updated this
+  handoff and the runtime setup guide.
+- **Verification:** Documentation whitespace and relative-link checks passed.
+  No endpoint was called, no secret/config value was documented, and no
+  runtime/frontend implementation was changed for this task.
