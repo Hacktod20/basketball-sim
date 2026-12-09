@@ -15,18 +15,18 @@ current state and keep the older document as historical context.
 
 | Item | Verified state |
 |---|---|
-| Last updated | 2026-12-09T10:10:00Z. Production API and frontend deployment were staged on EC2; public DNS and HTTPS remain user/DNS-dependent. |
+| Last updated | 2026-12-09T11:46:28Z. Basketball is live on temporary HTTPS domains; SimSoccer's temporary-domain switch is still awaiting its origin DNS TXT record and CloudFront deployment. |
 | Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). |
-| Deployed code | Implementation commit `8c43399da80a064d9e527e630f730e9d8dea135a`. The host pulls and runs this implementation commit. |
-| Deployment status | EC2 `i-06cc16e0a6cdf58a6` is running in `us-east-1` with Elastic IP `34.200.24.76`. PostgreSQL, coordinator, worker@1, API, NGINX, and Next.js frontend are locally active. Security group ingress is public on TCP 80/443 only; SSH and PostgreSQL remain non-public. |
+| Deployed code | Basketball deployment commit `1522b3f6655928dc82b6361ad1925e74860b14b1`. |
+| Deployment status | EC2 `i-06cc16e0a6cdf58a6` is running in `us-east-1` with Elastic IP `34.200.24.76`. PostgreSQL, coordinator, worker@1, API, NGINX, Next.js frontend, and `certbot-renew.timer` are active. NGINX serves the temporary HTTPS names and retains the legacy host configuration. |
 | Engine and ruleset | `match-spatial-0.3.0`; world ruleset label `nba-format-prototype-2026-27-v1`. This is a prototype, not a complete or rules-certified NBA engine. |
-| World | `fictional-nba-world-1` is marked `running`; clock was advancing at 00:40 UTC. The first regular-season game, MIA-BKN, autonomously finished 76-73 at 00:33:59.442621Z; 1,229 regular-season fixtures remained scheduled at the 00:40 sample. The validation exhibition is also finished. |
+| World | The public `/api/v1/world` response at 2026-12-09T11:39:39Z reported `running`, 0 active matches, 4 completed matches, and 1,227 scheduled fixtures. |
 | Infrastructure | AWS account `611491981409`, region `us-east-1`; EC2 `i-06cc16e0a6cdf58a6`, `t3a.medium`, Amazon Linux 2023.12.20261204. PostgreSQL and application processes run on this one host. |
 | Current runtime clock setting | `BASKETBALL_SIM_TIME_SCALE=60` in the active services. This is accelerated relative to the intended real-world-paced world; it is not broadcast-time accurate. |
-| Frontend | `frontend/` uses Next.js 16.5.1 App Router with strict TypeScript and real `/api/v1` data. It includes world overview/activity, date-filtered games, schedule/results, season-aware standings, teams, team/player profiles, match snapshots, box scores, and match SSE. The production build uses `NEXT_PUBLIC_API_BASE_URL=https://api.basketball.uselog.xyz`. |
-| Most recently completed task | Added the versioned public API, shared PostgreSQL-notification event hub, bounded match/world SSE, exact-origin CORS, season filters, public DTOs, frontend data integration, and production host routing. |
-| Outstanding work | The domain registrar is under `client hold`; DNS A records and HTTPS certificates cannot complete until the hold is removed and authoritative records are published. Live browser integration should be checked after propagation. |
-| Exact next action | Remove the `uselog.xyz` registrar hold and add the exact A records in the DNS table below. Notify the operator after DNS propagation so Certbot can complete certificate issuance. |
+| Frontend | `frontend/` uses Next.js 16.5.1 App Router and real `/api/v1` data. The production build was rebuilt with `NEXT_PUBLIC_API_BASE_URL=https://api.basketball.muizdev.xyz`. |
+| Most recently completed task | Deployed Basketball's temporary HTTPS domains, exact-origin CORS, updated API package, and production frontend. |
+| Outstanding work | `uselog.xyz` remains outside this deployment and was not changed. SimSoccer still serves its existing names; its ACM viewer certificate is issued, but the origin TLS certificate and new CloudFront distribution are not yet deployed. |
+| Exact next action | Add the pending DNS TXT record for `_acme-challenge.origin.simsoccer.muizdev.xyz` provided in the handoff, then notify the operator so origin TLS validation and the remaining SimSoccer deployment can continue. |
 
 ### Quick operational access
 
@@ -997,6 +997,57 @@ for what is deployed and which sample setup instructions are safe/current.
   no such process was found in the repository/host paths reviewed.
 
 ## Append-only handoff history
+
+### 2026-12-09 - Deploy temporary Basketball HTTPS domains
+
+- **Task:** Continue the temporary-domain migration after `uselog.xyz` entered
+  registrar `clientHold`, without changing that domain or the root
+  `muizdev.xyz` configuration.
+- **Implementation:** Production checkout `/opt/basketball-sim` is at commit
+  `1522b3f6655928dc82b6361ad1925e74860b14b1`. Installed the exact-origin CORS
+  allowlist for `https://basketball.muizdev.xyz` and the existing
+  `https://basketball.uselog.xyz` origin. Built the Next.js frontend with
+  `NEXT_PUBLIC_API_BASE_URL=https://api.basketball.muizdev.xyz`, installed the
+  updated Python API package, and deployed the NGINX configuration from
+  `infra/nginx/basketball-sim.conf`. No schema migration or world-state
+  mutation was performed.
+- **Production routing:** `https://basketball.muizdev.xyz` routes through
+  NGINX to `127.0.0.1:3000`; `https://api.basketball.muizdev.xyz` routes to
+  `127.0.0.1:8080`. Both names resolve to Elastic IP `34.200.24.76`. The
+  Let's Encrypt certificate covers both names and expires 2027-03-09.
+  `certbot-renew.timer` is enabled and active. Application ports remain
+  loopback-bound.
+- **DNS records verified:** `A basketball.muizdev.xyz -> 34.200.24.76` and
+  `A api.basketball.muizdev.xyz -> 34.200.24.76`. No public AAAA records were
+  added. No `uselog.xyz` or apex `muizdev.xyz` records were changed.
+- **Verification:** NGINX configuration test passed; internal API readiness
+  returned HTTP 200; public frontend and `/api/v1/world` returned HTTP 200;
+  CORS preflight returned HTTP 204 with the exact temporary frontend origin.
+  Public TLS verified with Let's Encrypt. Browser checks loaded the world
+  overview/activity feed, schedule, results, standings, teams, a team profile,
+  a player profile, and a completed match from production data. The world
+  activity stream showed `Live`. A completed-match replay from sequence 0
+  returned persisted events beginning in sequence order (1-8).
+- **Limits:** The production world reported 0 active matches during verification,
+  so live score/clock changes during an active match were not observed in the
+  browser. The browser opened the shared event stream but no new event was
+  generated during the short observation window. No sustained load test was
+  run as part of this domain switch.
+- **Backup and rollback:** Before switching NGINX and environment settings,
+  saved the prior host configs under
+  `/var/backups/basketball-sim/domain-migration-20261209T113119Z`. To roll
+  back, restore the saved `basketball-sim.conf` and `world.env`, restore the
+  prior source revision `4da8b32`, reinstall the package, rebuild the frontend
+  with its prior API URL, and restart only the API/frontend and NGINX services.
+  The world coordinator and match worker remained active throughout deployment.
+- **SimSoccer continuation:** The viewer ACM certificate in `us-east-1` is now
+  `ISSUED`, and both validation records resolve. Its production database and
+  config were backed up to
+  `/var/backups/simsoccer/domain-migration-20261209T114252Z`; the match table
+  had no rows at the pre-change check. SimSoccer has not yet been switched.
+  Its DNS-01 origin certificate request is waiting for the TXT record shown in
+  the current operator handoff. Do not execute the CloudFormation change set
+  until the user explicitly approves it.
 
 ### 2026-12-09 - Deploy live API platform and frontend foundation
 
