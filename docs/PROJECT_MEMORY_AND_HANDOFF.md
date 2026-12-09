@@ -1038,10 +1038,14 @@ for what is deployed and which sample setup instructions are safe/current.
   One current match stream sample returned no bytes before the 4-second idle
   timeout because it was already at the current sequence; reconnect and replay
   behavior is covered by the durable replay test and source implementation.
-- **Load test status:** A production load/connection capacity baseline was not
-  claimed. The implementation includes bounded SSE subscriber queues,
-  process-wide/per-IP connection limits, and one shared API listener. The
-  remaining action is a measured browser/DNS test after public propagation.
+- **Load test status:** A bounded 20-client concurrent SSE attempt was run
+  locally against the completed match stream; clients were each limited to
+  2 seconds. Twenty connections were attempted and four remained open at the
+  1-second post-run sample, reflecting normal 2-second disconnect timing
+  rather than sustained 20-stream capacity. Memory was 602 MiB used, 473 MiB
+  free, and 2823 MiB available. `/ready` remained ready after the run. No
+  sustained viewer-capacity claim is made. The implementation also includes
+  bounded subscriber queues and process-wide/per-IP connection limits.
 - **HTTPS status:** Certificates are not issued yet because DNS is externally
   blocked and no public hostname currently resolves. Certbot timer/package
   are installed. Once the A records propagate, issue certificates on the host
