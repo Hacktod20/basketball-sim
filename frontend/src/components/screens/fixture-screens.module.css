@@ -1,0 +1,94 @@
+.controls {
+  display: flex;
+  min-height: 58px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 25px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.dateSelect {
+  min-height: 36px;
+  padding: 0 30px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.filterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.filter {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.filter:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.filterActive {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.resultCount {
+  margin-left: auto;
+  color: var(--text-subtle);
+  font-size: 11px;
+}
+
+@media (max-width: 540px) {
+  .controls {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .filterGroup {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .filter {
+    flex: 1;
+    padding: 0 7px;
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter {
+    transition: none;
+  }
+}

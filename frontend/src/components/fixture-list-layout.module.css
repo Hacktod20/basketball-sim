@@ -1,0 +1,23 @@
+.fixtureSurface {
+  width: min(100%, 960px);
+  min-height: calc(100vh - 94px);
+  margin-inline: auto;
+  padding: 16px 18px;
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.fixtureList {
+  margin-top: 20px;
+}
+
+@media (max-width: 760px) {
+  .fixtureSurface {
+    min-height: calc(100vh - 67px);
+    padding: 14px 12px;
+  }
+
+  .fixtureList {
+    margin-top: 16px;
+  }
+}

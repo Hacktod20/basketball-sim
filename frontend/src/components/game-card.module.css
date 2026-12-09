@@ -1,0 +1,138 @@
+.card {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: inherit;
+}
+
+.cardLink {
+  cursor: pointer;
+  transition:
+    background-color 160ms ease;
+}
+
+.cardLink:hover {
+  background: var(--surface-raised);
+}
+
+.meta {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 15px;
+  border-bottom: 1px solid var(--line);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.statusLive {
+  color: var(--accent);
+}
+
+.liveDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.time {
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.matchup {
+  padding: 13px 15px 12px;
+}
+
+.teams {
+  display: grid;
+  gap: 8px;
+}
+
+.teamRow {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 29px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 8px;
+}
+
+.teamName {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score {
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.scoreLive {
+  color: var(--accent);
+}
+
+.footer {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 15px;
+  border-top: 1px solid var(--line);
+  color: var(--text-subtle);
+  font-size: 10px;
+}
+
+@media (max-width: 480px) {
+  .meta {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .matchup {
+    padding: 12px 12px 11px;
+  }
+
+  .teamRow {
+    grid-template-columns: 26px minmax(0, 1fr) 36px;
+    gap: 6px;
+  }
+
+  .teamRow img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .score {
+    font-size: 18px;
+  }
+
+  .footer {
+    padding: 0 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardLink {
+    transition: none;
+  }
+}

@@ -15,7 +15,7 @@ current state and keep the older document as historical context.
 
 | Item | Verified state |
 |---|---|
-| Last updated | 2026-12-09T00:57:56Z. Production match evidence was sampled through 2026-12-09T00:40:27Z. |
+| Last updated | 2026-12-09T03:55:14Z. Production match evidence was sampled through 2026-12-09T00:40:27Z; the UI work below used local preview data only. |
 | Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). |
 | Deployed code | Commit `507e4cdfba2ae80cf3de75c922366b554c234a76`; the live EC2 checkout was clean at this commit. Documentation commits do not alter the deployment. |
 | Deployment status | EC2 and status checks were running/OK; PostgreSQL, coordinator, worker@1, and API were active with zero systemd restarts at 2026-12-09 00:07 UTC. Fresh DB heartbeats and an advancing clock were confirmed at 00:40 UTC. No frontend code is deployed. |
@@ -23,10 +23,10 @@ current state and keep the older document as historical context.
 | World | `fictional-nba-world-1` is marked `running`; clock was advancing at 00:40 UTC. The first regular-season game, MIA-BKN, autonomously finished 76-73 at 00:33:59.442621Z; 1,229 regular-season fixtures remained scheduled at the 00:40 sample. The validation exhibition is also finished. |
 | Infrastructure | AWS account `611491981409`, region `us-east-1`; EC2 `i-06cc16e0a6cdf58a6`, `t3a.medium`, Amazon Linux 2023.12.20261204. PostgreSQL and application processes run on this one host. |
 | Current runtime clock setting | `BASKETBALL_SIM_TIME_SCALE=60` in the active services. This is accelerated relative to the intended real-world-paced world; it is not broadcast-time accurate. |
-| Frontend | `frontend/` now contains a separate Next.js 16.5.1 App Router foundation with strict TypeScript 6.0.3, CSS Modules, and GSAP 3.15.1. The root is blank/white and has no API integration. |
-| Most recently completed task | Established the first production regular-season match started and completed autonomously; added a separate, minimal Next.js frontend foundation without changing production. |
-| Outstanding work | Verify the next fixture's natural start; persist `matches.started_at`; build fair backlog handling and round/season progression; test active-match recovery in a disposable environment; establish encrypted backups. Frontend is not integrated or deployed. |
-| Exact next action | Verify PHI-IND fixture `43a8e643401127416c7b03a9f87456b6` at its natural 2026-12-09 01:00 UTC tip-off. Do not start it manually or change production. |
+| Frontend | `frontend/` contains a Next.js 16.5.1 App Router interface prototype with strict TypeScript, CSS Modules, GSAP 3.15.1, and MUI icons. The dark-blue Games view retains its mobile date-selector card with an active underline; game cards show team names and aligned scores without abbreviations or period breakdowns, and link across the whole card when match details exist. The mobile main navigation uses supplied basketball, calendar, and results icons, with a short active/hover underline. Results shares Schedule's boxed fixture-list design and date selector; the centered selector filters results by day and each game shows its date in place of status, with Match Center links where detail data exists. Standings retains NBA conference sorting and available preview metrics, with aligned numeric columns and unboxed ranks. All current routes have layout-matched loading skeletons; preview data is synchronous, so these route fallbacks are primarily ready for future API loading. GSAP provides a reduced-motion-aware court-line sweep on route changes. Schedule and Match Center retain their existing layouts and live indicators. Other screens remain local preview data. There is no production API integration or deployment. |
+| Most recently completed task | Added a centered, Schedule-style date selector above Results to filter games by day. |
+| Outstanding work | Verify the past-due PHI-IND fixture from a new read-only production sample; persist `matches.started_at`; build fair backlog handling and round/season progression; test active-match recovery in a disposable environment; establish encrypted backups. Frontend preview data must be replaced with API-backed data before production use. |
+| Exact next action | If resuming the production audit, verify PHI-IND fixture `43a8e643401127416c7b03a9f87456b6` after its 2026-12-09 01:00 UTC tip-off. The bounded monitor ended before tip-off, so its later status remains unknown. Do not start it manually or change production. |
 
 ### Quick operational access
 
@@ -60,7 +60,7 @@ was intentionally not read during this handoff.
 - [Project intent and preserved decisions](#project-intent-and-preserved-decisions)
 - [History reconstructed from Git](#history-reconstructed-from-git)
 - [Current architecture and implementation status](#current-architecture-and-implementation-status)
-- [Frontend foundation](#frontend-foundation)
+- [Frontend interface preview](#frontend-interface-preview)
 - [Runtime behavior and match engine](#runtime-behavior-and-match-engine)
 - [Database and NBA data inventory](#database-and-nba-data-inventory)
 - [Data provenance and rights](#data-provenance-and-rights)
@@ -173,33 +173,52 @@ verified on the host.
 | Player data | Canonical NBA player identities, imported history, current daily-roster snapshot, derived profiles and 30 team asset mappings are in PostgreSQL/repository. Current roster coverage is 526/526 profiles. | Profile ratings are estimates. Twelve current players have no observed historical statistical sample. Rights to source records and logo redistribution remain unverified. |
 | Persistence | PostgreSQL transactions persist ordered events, match snapshot/state, box-score projection, result and standings updates. Unique `(match_id, sequence)` and unique `event_id` constraints exist. | No verified off-host backup/restore. No demonstrated production database restore or failover. |
 | API and observer | Read-only JSON, replay and SSE routes; loopback server and the existing static observer page. The Python API serves `frontend/public/index.html` at `/`. | SSE queries PostgreSQL about once per second. The new Next.js app is separate, not wired to the API, and not deployed. No WebSocket/broker, public HTTPS endpoint, or user-facing load evidence. |
-| Next.js frontend | Next.js 16.5.1 App Router; strict TypeScript; regular CSS and CSS Modules; GSAP installed. Production build, lint, type-check, and package import verified. | The root is intentionally blank and white. It has no product UI, API integration, production deployment, or additional data/visualization libraries. Existing Python-served observer files and team assets are preserved. |
+| Next.js frontend | Next.js 16.5.1 App Router; strict TypeScript; regular CSS and CSS Modules; GSAP and MUI icons installed. Games, schedule, results, standings, teams, and match-center UI routes are implemented and build/lint/type-check pass. | UI content is local preview data and is not connected to the observer API or deployed. Existing Python-served observer files and team assets are preserved. |
 | Competition | Regular-season standings update from completed simulated results. | NBA Cup, Play-In, playoff series, season completion, full tiebreakers, suspensions, and multi-world competition progression are not implemented. |
 | Operations | Systemd restarts services; live process/host state and one idle host reboot were checked. | No alerting/SLOs, central log setup, tested rollback, complete secrets-management review, or restore-tested backup policy. |
 
-## Frontend foundation
+## Frontend interface preview
 
 The Next.js app lives in the existing `frontend/` directory; no second frontend
 directory was created. That directory had no JavaScript package manifest or
-lockfile, so npm was used. The app is an independent observer foundation and
-does not call the production API. `src/app/layout.tsx` provides the root layout,
-`src/app/page.tsx` renders an empty main canvas, `src/app/globals.css` supplies
-the reset and white background, and `src/app/page.module.css` demonstrates CSS
-Modules. The production build output for `/` contains only the empty `<main>`
-canvas and no starter or product interface.
+lockfile, so npm was used. The App Router now has Games (`/`), Schedule,
+Results, Standings, Teams, and dynamic Match Center (`/matches/[matchId]`)
+screens. Shared navigation, score cards, team marks, date/status filters,
+standings, player box score, team comparisons, and play-by-play are separated
+into reusable components and CSS Modules.
 
 The existing files in `public/` were intentionally preserved. In particular,
 the Python API serves `public/index.html` at its `/` route and serves its CSS,
 JavaScript, and NBA assets from that directory. Removing or relocating them
 would break the current observer service. They are not imported by the new
-Next.js app; no existing API service or production component was changed.
+Python observer; the new Next app reuses the repository's existing team-logo
+assets. No existing API service or production component was changed.
+
+The interface is an isolated design preview. `src/lib/preview-data.ts` supplies
+the fixture, score, team-record, player-line, event, and meeting examples shown
+on screen. The sidebar and header mark the content as sample/preview data.
+Those scores, records, player names, and event descriptions are not a live feed
+and must not be presented as current production state. No API request, backend
+adapter, authentication, or frontend timer was added.
+
+The visual structure follows the supplied score-list and match-center
+references, with compact game cards and distinct detail tabs. The design omits
+betting/odds controls because the simulation engine exposes no odds data.
+Screen data is shaped around the existing observer capabilities for future
+integration: `/api/fixtures`, `/api/matches`, `/api/standings`, `/api/teams`,
+`/api/matches/{id}`, `/api/matches/{id}/players`, and
+`/api/matches/{id}/events` (including SSE). Match box-score fields currently
+available from the engine are points, field goals, threes, free throws,
+rebounds, assists, turnovers, minutes, and personal fouls.
 
 | Dependency | Version verified | Purpose |
 |---|---:|---|
 | `next` | 16.5.1 | App Router, production build and server |
 | `react`, `react-dom` | 19.3.1 | Next.js rendering runtime |
 | `typescript` | 6.0.3 | Strict type checking; pinned below the current Next ESLint config peer limit |
-| `gsap` | 3.15.1 | Future animation work; installed but not used to animate the blank page |
+| `gsap` | 3.15.1 | Available for future animation work; not currently used by the interface |
+| `@mui/material`, `@mui/icons-material` | 9.6.0 | MUI icon components used by the interface; installed by the user |
+| `@emotion/react`, `@emotion/styled` | 11.14.0, 11.14.1 | MUI style-engine dependencies; installed with MUI |
 | `eslint`, `eslint-config-next` | 10.16.0, 16.5.1 | Linting the Next app and configuration |
 
 `next-env.d.ts` is generated by Next and ignored. `npm run typecheck` runs
@@ -211,6 +230,15 @@ An initial broad lint also reported one pre-existing unused `error` variable in
 `public/app.js`; that legacy file was left unchanged and excluded from the new
 app's lint scope.
 
+The production build generates `/`, `/results`, `/schedule`, `/standings`,
+`/teams`, and the dynamic `/matches/[matchId]` route. `npm run build`,
+`npm run lint`, and `npm run typecheck` passed after the interface work.
+Browser checks exercised the date and status filters, conference switching,
+team search, match tabs, and the play-by-play shortcut at desktop and 375-pixel
+mobile widths. No horizontal page overflow was observed. The existing
+`frontend/public/inspo/` screenshots and the user's uncommitted MUI dependency
+changes were preserved. The frontend remains undeployed.
+
 ### Optional libraries to consider later (not installed)
 
 | Package | What it does / why it may help | Essential? | Install command |
@@ -219,8 +247,6 @@ app's lint scope.
 | `zod` | Runtime validation for API responses and frontend data boundaries. | Optional; recommended before relying on live API payloads. | `npm install zod` |
 | `date-fns` | Date arithmetic and formatting beyond native `Intl.DateTimeFormat`. | Optional; native `Intl` is enough for simple display. | `npm install date-fns` |
 | `recharts` | React charts for future team/player statistics and historical comparisons. | Optional; add only after chart requirements are defined. | `npm install recharts` |
-| `lucide-react` | Consistent React icon components if a later interface needs icons. | Optional; no icons are needed in this foundation. | `npm install lucide-react` |
-
 GSAP is already installed for animation. No additional animation library is
 recommended or installed.
 
@@ -1112,3 +1138,319 @@ Next-app lint excludes `public/`, and the legacy file was not changed.
   task defines the observer experience and data/API boundaries. Consider the
   optional packages listed under Frontend foundation only when those needs are
   approved.
+
+### 2026-12-09 - Multi-screen basketball interface preview
+
+- **Task:** Build a complete first-pass Basketball Sim frontend from the
+  supplied score and match-center references while keeping the UI uncluttered
+  and clearly separate from live production data.
+- **Completion timestamp:** 2026-12-09T01:32:28Z.
+- **Implementation:** Replaced the blank Next.js root with Games, Schedule,
+  Results, Standings, Teams, and dynamic Match Center screens. Added reusable
+  navigation, game/fixture lists, team marks, standings, match tabs, box-score
+  and team-stat views, and play-by-play. The UI uses existing MUI icons and
+  local team logo assets. Existing `src/lib/preview-data.ts` provides
+  illustrative content, visibly labeled as preview/sample data. The interface
+  is not connected to the observer API and does not render betting odds.
+- **Git status:** No commit or push was requested or made. The interface and
+  handoff changes are uncommitted. The user's existing MUI dependency changes
+  and supplied `frontend/public/inspo/` images were preserved. The frontend is
+  not deployed.
+- **Infrastructure:** No production database, services, API, simulation
+  runtime, or production match monitor was accessed or changed for this UI
+  task.
+- **Verification:** `npm run lint`, `npm run typecheck`, and `npm run build`
+  passed. Browser checks exercised date/status filtering, standings
+  conference switching, team search, match tabs, and the play-by-play action.
+  At a 375-pixel viewport, no horizontal overflow was observed. Dependency
+  inspection confirmed Next.js 16.5.1, TypeScript 6.0.3, MUI Material and
+  icons 9.6.0, GSAP 3.15.1, and no installed Tailwind package.
+- **Outcome:** The frontend is now a multi-screen, responsive visual prototype
+  for reviewing the experience. Scores, team records, events, and player lines
+  are examples rather than production facts; all live data integration remains
+  future work.
+- **Outstanding issues:** API-backed data loading, freshness/empty/error
+  states, pagination for extensive history, and production deployment are not
+  implemented. Existing logo/data rights status remains unchanged and
+  unverified.
+- **Next action:** Review the screens and interaction model; after the visual
+  direction is approved, implement a typed API adapter using the existing
+  observer endpoints and replace preview data without misrepresenting sample
+  values as live.
+
+### 2026-12-09 - Simplify interface header copy
+
+- **Task:** Remove the league/season breadcrumb, preview header badge, generic
+  league-center caption, and explanatory visible page headings/descriptions
+  from the UI.
+- **Implementation:** Removed those labels and the unused shared-shell styles;
+  retained the sidebar's Sample data label so illustrative content remains
+  clearly distinguished from live engine data, and removed its duplicate
+  PREVIEW tag. Added
+  `allowedDevOrigins: ["192.168.100.38"]` to `frontend/next.config.ts` for the
+  reported LAN development browser origin. Page titles and the Game date
+  control label remain available to assistive technology but are visually
+  hidden.
+- **Verification:** The local schedule page returns HTTP 200 and no longer
+  renders the requested explanatory copy. `npm run lint` and
+  `npm run typecheck` pass. No production services or data were accessed or
+  changed.
+
+### 2026-12-09 - Refine select focus indicator
+
+- **Task:** Address the bright red outline visible around a focused date
+  selector.
+- **Finding and change:** The screenshot showed the global
+  `select:focus-visible` outline, not a hover border. Selects no longer show a
+  focus outline; other controls keep the existing accent outline.
+- **Verification:** `npm run lint` and `npm run typecheck` pass, and the local
+  Schedule route returns HTTP 200. No production services or data were
+  accessed or changed.
+
+### 2026-12-09 - Simplify the Schedule fixture list
+
+- **Task:** Remove the date filter and date-group/count headings displayed
+  before Schedule game cards, while retaining the fixture status pills.
+- **Implementation:** The Schedule screen now presents its fixtures
+  chronologically without date group headings or the date picker. Status
+  filters (All fixtures, Upcoming, Live, Completed) remain; each card retains
+  its own date.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. The local
+  Schedule route returns HTTP 200 and renders the status pills without the
+  date-picker or grouped game-count labels. No production services or data
+  were accessed or changed.
+
+### 2026-12-09 - Clear Schedule page content
+
+- **Task:** Leave the shared sidebar/navigation intact and clear the Schedule
+  route's main content area.
+- **Implementation:** The Schedule page now renders no screen content; the
+  app shell and sidebar are unchanged.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. The browser
+  confirms the Schedule route displays the shared sidebar and an empty main
+  landmark. No production services or data were accessed or changed.
+
+### 2026-12-09 - Apply white theme and Schedule canvas
+
+- **Task:** Make the project theme white and show a simple empty box on the
+  Schedule page, with no glass or transparent effects.
+- **Implementation:** Changed the shared design tokens and remaining
+  dark-specific component colors to a light palette across the application,
+  including the sidebar. The Schedule route now contains a solid white panel
+  with a subtle border, 6px radius, centered width capped at 960px, and
+  near-viewport height.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. Browser
+  screenshots confirmed the white Schedule panel and matching light match
+  details; `git diff --check` passes. No production services or data were
+  accessed or changed.
+
+### 2026-12-09 - Switch to dark-blue theme
+
+- **Task:** Replace the recently applied white theme with a dark-blue theme
+  across the app.
+- **Implementation:** Changed the shared palette to navy page/surface colors,
+  light text, and blue accents; updated hard-coded component colors to use the
+  theme tokens. The Schedule surface remains solid and opaque, centered, and
+  capped at 960px with a 6px radius and near-viewport height.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. Browser
+  screenshots confirmed the dark-blue Schedule panel and Match Center. No
+  production services or data were accessed or changed.
+
+### 2026-12-09 - Reduce decorative outlines
+
+- **Task:** Avoid repeated high-contrast outlines across the interface while
+  retaining separators where they clarify data.
+- **Implementation:** Removed outer borders from game cards, team cards,
+  dashboards/panels, and shell decorations; retained subtle dividers in score
+  tables, section headers, event rows, and functional controls. Theme line
+  tokens are dark blue rather than white. The Schedule surface remains
+  borderless.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. Browser
+  screenshots checked Schedule and Match Center. No production services or
+  data were accessed or changed.
+
+### 2026-12-09 - Use the supplied sidebar logo
+
+- **Task:** Replace the text-and-icon sidebar brand with
+  `frontend/public/logo/logo.png`.
+- **Implementation:** The sidebar brand link now displays the supplied logo
+  image and retains its accessible Basketball Sim label and Games destination.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. The mobile
+  sidebar was checked in the browser. No production services or data were
+  accessed or changed.
+
+### 2026-12-09 - Compact finished-game results
+
+- **Task:** Match the supplied completed-game score-list reference.
+- **Implementation:** Results now show each completed game as a compact row
+  with Finished status, team marks and names, final score, and aligned quarter
+  scores. The winning team appears first; date filtering and the existing
+  Brooklyn-Miami detail link remain available.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. The Results
+  screen was checked in the browser at mobile width. No production services or
+  data were accessed or changed.
+
+### 2026-12-09 - Add score rows to Schedule
+
+- **Task:** Put the compact completed-game layout inside the Schedule panel.
+- **Implementation:** Schedule now lists local fixtures for its selected date,
+  showing status, team marks/names, scores, and periods in aligned rows. Its
+  status pills and date selector filter the sample games; subdued metadata
+  balances the stronger team and score hierarchy.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. The Schedule
+  screen was checked in the browser at mobile width. No production services or
+  data were accessed or changed.
+
+### 2026-12-09 - Clear Match Center for redesign
+
+- **Task:** Remove the current Match Center content and leave a centered panel
+  for the planned redesign.
+- **Implementation:** Removed the scoreboard, tabs, and detail panels from the
+  Match Center route. It now renders one borderless dark-blue panel capped at
+  the same 960px width and viewport height as Schedule; the shared sidebar is
+  unchanged.
+- **Verification:** `npm run lint` and `npm run typecheck` pass. The Match
+  Center route was checked in the browser at mobile width. No production
+  services or data were accessed or changed.
+
+### 2026-12-09 - Add Match Center header
+
+- **Task:** Build only the top section from the supplied match-detail reference,
+  leaving the rest of the Match Center clear for later design.
+- **Implementation:** Added the opposing team marks and names, date/time,
+  score/status, primary match navigation, and secondary detail tabs. The layout
+  adapts to narrow screens and intentionally omits the reference's favorite
+  icons and all detail panels.
+- **Verification:** Frontend lint and type-check pass. The live match route was
+  checked at desktop and 375px mobile widths; the mobile page has no horizontal
+  overflow. Tab buttons show active states only; their destination content is
+  not implemented yet.
+
+### 2026-12-09 - Refine Match Center navigation
+
+- **Task:** Remove Odds and Video and show context-specific secondary pills.
+- **Implementation:** Primary navigation now contains Match, H2H, and Standings.
+  Match shows Summary, Player stats, Stats, Lineups, and Match history; H2H
+  shows Overall, Home, and Away; Standings has no secondary pill row.
+
+### 2026-12-09 - Add Match Center summary score table
+
+- **Task:** Use the supplied compact score-table reference for Match > Summary.
+- **Implementation:** Added away/home score rows with totals and available period
+  scores, including overtime periods when present. Scheduled games show em dashes
+  for scores that are not yet available.
+
+### 2026-12-09 - Add Match Center stats layout
+
+- **Task:** Add period filters and the team-stat comparison treatment shown in
+  the supplied references.
+- **Implementation:** Added Match and quarter selectors, rebound/other stat
+  groups, and proportional comparison bars. Existing match totals populate
+  rebounds, assists, turnovers, and fouls; unavailable metrics and
+  quarter-specific values are shown as unavailable rather than fabricated.
+
+### 2026-12-09 - Add H2H match rows
+
+- **Task:** Render the H2H meeting list in the supplied compact layout, omitting
+  country markers.
+- **Implementation:** Added date, team marks/names, and aligned scores. Overall
+  shows all meetings; Home and Away filter based on the current home team's
+  venue role in each past meeting.
+
+### 2026-12-09 - Refine live match clock display
+
+- **Task:** Replace the raw countdown with a quarter and minute marker.
+- **Implementation:** Live games now show the quarter plus the elapsed minute
+  with a subtle pulse; the minute derives from the existing clock value. The
+  pulse is disabled for reduced-motion preferences.
+
+### 2026-12-09 - Show live quarter/minute in Schedule
+
+- **Task:** Use the same live clock treatment in the Schedule game list.
+- **Implementation:** Extracted shared period/minute formatting and applied it
+  to live fixture rows; the raw countdown is no longer shown there.
+
+### 2026-12-09 - Style live Match Center score
+
+- **Task:** Match the supplied live scoreboard layout using the project's blue
+  accent instead of the reference pink.
+- **Implementation:** Live scores now use the blue accent and show the full
+  quarter name beside the pulsing minute below the score.
+
+### 2026-12-09 - Link live Schedule games
+
+- **Task:** Make the live Schedule match open its Match Center page.
+- **Implementation:** Schedule rows now link to Match Center when matching
+  detail data exists, rather than linking only one hard-coded finished game.
+
+### 2026-12-09 - Refine standings, date selection, and loading motion
+
+- **Task:** Align the standings table, remove boxed rank numbers, improve the
+  mobile Games date selector, use the supplied calendar icon, add route skeletons,
+  and introduce distinctive GSAP motion.
+- **Implementation:** Kept NBA conference filtering and existing preview
+  standings fields, corrected table-cell alignment, and made playoff ranks plain
+  blue text. Mobile standings keep GP, W, L, and differential visible without
+  page overflow. The mobile Games dates now use a short active underline; the
+  page uses `/icon/calender.png`. Added screen-shaped loading boundaries for all
+  six routes and a GSAP court-line sweep that is disabled for reduced-motion
+  users.
+- **Loading limitation:** Preview screens currently render synchronously, so
+  route skeletons appear only during Next.js route loading and are ready for
+  future asynchronous data sources.
+
+### 2026-12-09 - Refine Games cards and Results dates
+
+- **Task:** Keep the Games date selector card on mobile while retaining the
+  active underline, simplify the game cards, and organize Results by date.
+- **Implementation:** Restored the Games date-selector surface without bringing
+  back per-date boxes. Removed team abbreviations, quarter score strips, and
+  the redundant details link from Games cards. Cards link as a whole only when
+  matching Match Center data exists. Results now has a main boxed panel with
+  selectable dates and date-grouped finals; the season remains the global
+  competition selection.
+- **Data limitation:** Preview games do not have round identifiers, so Results
+  uses date filters and does not fabricate round categories.
+
+### 2026-12-09 - Clear Results panel content
+
+- **Task:** Remove the Results panel copy and content while keeping the box.
+- **Implementation:** Removed the panel labels, game count, date controls, and
+  preview game rows. The route now renders only its empty panel shell and
+  accessible page title until the Results design is clarified.
+
+### 2026-12-09 - Update main navigation icons and mobile indicator
+
+- **Task:** Use the supplied basketball icon for Games and calendar icon for
+  Schedule, with a short underline indicator on mobile.
+- **Implementation:** Replaced the Games and Schedule navigation glyphs with
+  `/icon/basketball.png` and `/icon/calender.png`. Mobile navigation now uses
+  a centered underline for active, hovered, and keyboard-focused links instead
+  of the selected-item background block. The Schedule date toolbar already
+  uses the supplied calendar asset.
+
+### 2026-12-09 - Apply supplied Results navigation icon
+
+- **Task:** Use `/icon/results.png` for the Results item in the main navigation.
+- **Implementation:** Replaced the Results navigation glyph with the supplied
+  image, keeping its size and mobile underline behavior consistent with the
+  Games and Schedule items.
+
+### 2026-12-09 - Match Results list to Schedule
+
+- **Task:** Use the Schedule box and team-row design for Results, show the game
+  date instead of the Finished label, and allow opening match details.
+- **Implementation:** Shared the fixture-list surface between Schedule and
+  Results. Results lists completed games newest-first and substitutes each
+  date for the status label. Rows link to Match Center only when matching
+  detail data exists; other preview results remain non-clickable until details
+  are available.
+
+### 2026-12-09 - Add date filtering to Results
+
+- **Task:** Reuse the Schedule date controller above the Results list, centered
+  with a slightly wider control, and filter completed games by the selected day.
+- **Implementation:** Extracted the Schedule date controller into a reusable
+  component, preserving its arrows and date picker. Results starts on its latest
+  completed game date and filters the shared fixture list as the date changes.
+  The selector sits above the results panel with responsive spacing and sizing.

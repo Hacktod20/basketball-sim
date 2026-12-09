@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import { AppShell } from "@/components/app-shell";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Basketball Sim",
+  title: {
+    default: "Basketball Sim",
+    template: "%s | Basketball Sim",
+  },
+  description: "Scores, schedules, results and standings from the simulated basketball world.",
 };
 
 export default function RootLayout({
@@ -14,7 +20,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <AppShell>{children}</AppShell>
+      </body>
     </html>
   );
 }

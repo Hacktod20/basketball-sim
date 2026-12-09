@@ -1,5 +1,5 @@
-import styles from "./page.module.css";
+import { HomeScreen } from "@/components/screens/home-screen";
 
 export default function Home() {
-  return <main className={styles.canvas} />;
+  return <HomeScreen />;
 }

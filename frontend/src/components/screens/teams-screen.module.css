@@ -1,0 +1,219 @@
+.controls {
+  display: flex;
+  min-height: 58px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 17px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.searchBox {
+  display: flex;
+  width: min(100%, 260px);
+  min-height: 37px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+}
+
+.searchBox svg {
+  flex: 0 0 auto;
+  color: var(--text-subtle);
+  font-size: 17px;
+}
+
+.searchBox input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.searchBox input::placeholder {
+  color: var(--text-subtle);
+}
+
+.filterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.filter {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.filter:hover {
+  color: var(--text);
+}
+
+.filterActive {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.teamCount {
+  margin-left: auto;
+  padding: 0 8px;
+  color: var(--text-subtle);
+  font-size: 10px;
+}
+
+.teamGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.teamCard {
+  min-width: 0;
+  padding: 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  transition:
+    background-color 150ms ease;
+}
+
+.teamCard:hover {
+  background: var(--surface-raised);
+}
+
+.teamCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.teamLogo {
+  display: grid;
+  width: 50px;
+  height: 50px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+
+.record {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--surface-hover);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.teamCard h2 {
+  overflow: hidden;
+  margin: 14px 0 2px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.teamCard p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.emptyState {
+  display: grid;
+  min-height: 220px;
+  align-content: center;
+  justify-items: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.emptyState h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.emptyState p {
+  margin: 5px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 920px) {
+  .teamGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .controls {
+    align-items: stretch;
+  }
+
+  .searchBox {
+    width: 100%;
+  }
+
+  .filterGroup {
+    flex: 1;
+  }
+
+  .filter {
+    flex: 1;
+    padding: 0 7px;
+  }
+
+  .teamCount {
+    display: none;
+  }
+
+  .teamGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .teamCard {
+    padding: 11px;
+  }
+
+  .teamCard h2 {
+    font-size: 11px;
+  }
+
+  .teamCard p {
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teamCard {
+    transition: none;
+  }
+}

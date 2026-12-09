@@ -1,0 +1,312 @@
+.shell {
+  min-height: 100vh;
+}
+
+.skipLink {
+  position: fixed;
+  z-index: 20;
+  top: 12px;
+  left: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--page);
+  transform: translateY(-160%);
+  transition: transform 160ms ease;
+}
+
+.skipLink:focus {
+  transform: translateY(0);
+}
+
+.sidebar {
+  position: fixed;
+  z-index: 10;
+  inset: 0 auto 0 0;
+  display: flex;
+  width: 232px;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.sidebarTop {
+  padding: 25px 18px 22px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+}
+
+.brandLogo {
+  display: block;
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+}
+
+.competitionLabel {
+  display: block;
+  color: var(--text-subtle);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.competitionLabel {
+  margin: 31px 0 8px 2px;
+}
+
+.competitionSelect {
+  position: relative;
+}
+
+.competitionSelect::after {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
+  content: "";
+  pointer-events: none;
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.competitionSelect select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 29px 0 11px;
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.navigation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 12px;
+}
+
+.navLink {
+  position: relative;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 11px;
+  border-radius: 9px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 550;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.navLink:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.navLinkActive {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.navLinkActive::before {
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.navIcon {
+  font-size: 19px !important;
+}
+
+.navIconImage {
+  display: block;
+  width: 19px;
+  height: 19px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.sidebarFooter {
+  display: flex;
+  min-height: 57px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border-top: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.previewDot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.workspace {
+  min-width: 0;
+  min-height: 100vh;
+  margin-left: 232px;
+}
+
+.main {
+  position: relative;
+  width: min(100%, var(--content-width));
+  min-width: 0;
+  margin: 0 auto;
+  padding: 34px clamp(20px, 3.2vw, 48px) 60px;
+}
+
+.pageSweep {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: clamp(20px, 3.2vw, 48px);
+  left: clamp(20px, 3.2vw, 48px);
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--text));
+  opacity: 0;
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+@media (max-width: 760px) {
+  .sidebar {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sidebarTop {
+    display: flex;
+    min-height: 66px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px 18px 12px;
+  }
+
+  .brand {
+    flex: 0 0 auto;
+  }
+
+  .competitionLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  .competitionSelect {
+    width: 112px;
+  }
+
+  .competitionSelect select {
+    min-height: 34px;
+    padding: 0 25px 0 9px;
+    font-size: 10px;
+  }
+
+  .navigation {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    padding: 0 10px 9px;
+  }
+
+  .sidebarFooter {
+    display: none;
+  }
+
+  .navLink {
+    min-height: 48px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 3px 2px;
+    border-radius: 7px;
+    font-size: 10px;
+  }
+
+  .navLink:hover,
+  .navLinkActive {
+    background: transparent;
+  }
+
+  .navLink::before {
+    top: auto;
+    right: auto;
+    bottom: 0;
+    left: 50%;
+    width: 24px;
+    height: 2px;
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.45);
+    transition:
+      opacity 140ms ease,
+      transform 140ms ease;
+  }
+
+  .navLink:hover::before,
+  .navLink:focus-visible::before,
+  .navLinkActive::before {
+    top: auto;
+    bottom: 0;
+    left: 50%;
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+
+  .navIcon {
+    font-size: 19px !important;
+  }
+
+  .workspace {
+    margin-left: 0;
+  }
+
+  .main {
+    padding: 27px 18px 40px;
+  }
+
+  .pageSweep {
+    right: 18px;
+    left: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skipLink,
+  .navLink,
+  .navLink::before {
+    transition: none;
+  }
+}

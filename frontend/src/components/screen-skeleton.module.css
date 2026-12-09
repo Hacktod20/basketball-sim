@@ -1,0 +1,461 @@
+.page {
+  display: grid;
+  gap: 18px;
+}
+
+.heading {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.bar {
+  display: block;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 6px;
+  background: linear-gradient(
+    100deg,
+    var(--surface-raised) 20%,
+    var(--surface-hover) 48%,
+    var(--surface-raised) 76%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 1.35s ease-in-out infinite;
+}
+
+.title {
+  width: min(210px, 46vw);
+  height: 25px;
+  border-radius: 7px;
+}
+
+.headingAction {
+  width: 76px;
+  height: 28px;
+}
+
+.controls {
+  display: flex;
+  min-height: 56px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 15px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.datePicker {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.date {
+  height: 49px;
+}
+
+.datePanel {
+  overflow: hidden;
+  margin-bottom: 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.dateHeading {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dateLabel {
+  width: 180px;
+  max-width: 65%;
+  height: 14px;
+}
+
+.dateHint {
+  width: 24px;
+  height: 11px;
+}
+
+.dateStrip {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: stretch;
+  gap: 7px;
+  padding: 8px 10px;
+}
+
+.dateArrow {
+  width: 100%;
+  height: 49px;
+}
+
+.dateUnderline {
+  display: none;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+
+.scheduleFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dateControls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.dateSelect {
+  width: 108px;
+  height: 36px;
+}
+
+.dateArrowSmall {
+  width: 28px;
+  height: 32px;
+}
+
+.search {
+  width: min(230px, 100%);
+  height: 36px;
+}
+
+.pill {
+  width: 68px;
+  height: 32px;
+  border-radius: 999px;
+}
+
+.count {
+  width: 60px;
+  height: 14px;
+  margin-left: auto;
+}
+
+.gamesLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(225px, 0.42fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.fixtureList,
+.rail {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.fixtureCard,
+.railPanel,
+.detailPanel {
+  display: grid;
+  gap: 14px;
+  padding: 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.fixtureMeta {
+  width: 72px;
+  height: 11px;
+}
+
+.fixtureTeams {
+  display: grid;
+  gap: 11px;
+}
+
+.fixtureTeam {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.teamMark {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+
+.teamName {
+  width: min(190px, 72%);
+  height: 14px;
+}
+
+.teamScore {
+  width: 30px;
+  height: 18px;
+}
+
+.railPanel {
+  gap: 12px;
+}
+
+.panelTitle {
+  width: 46%;
+  height: 17px;
+}
+
+.detailRow {
+  width: 100%;
+}
+
+.table {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.tableRow {
+  display: grid;
+  min-height: 46px;
+  grid-template-columns: 34px minmax(150px, 1fr) repeat(7, 58px);
+  align-items: center;
+  gap: 12px;
+  padding: 0 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tableHeader {
+  min-height: 40px;
+  background: var(--surface-raised);
+}
+
+.tableTeam {
+  width: 60%;
+  height: 13px;
+}
+
+.tableValue {
+  width: 28px;
+  height: 12px;
+  justify-self: end;
+}
+
+.teamGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.teamCard {
+  display: grid;
+  min-height: 142px;
+  align-content: start;
+  gap: 12px;
+  padding: 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.teamLogo {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.teamCardTitle {
+  width: 68%;
+  height: 14px;
+}
+
+.teamCardMeta {
+  width: 46%;
+  height: 11px;
+}
+
+.scoreboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 0.5fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 28px 20px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.scoreTeam {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.largeTeamMark {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+
+.scoreTeamName {
+  width: min(120px, 80%);
+  height: 13px;
+}
+
+.scoreCenter {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.score {
+  width: 82px;
+  height: 30px;
+}
+
+.matchMeta {
+  width: 58px;
+  height: 11px;
+}
+
+.matchTabs {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.detailPanel {
+  gap: 12px;
+}
+
+.detailRow {
+  height: 38px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@media (max-width: 920px) {
+  .teamGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .gamesLayout {
+    grid-template-columns: 1fr;
+  }
+
+  .rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .datePanel {
+    overflow: visible;
+    background: transparent;
+  }
+
+  .dateHeading {
+    min-height: 38px;
+    padding: 0 2px;
+    border-bottom: 0;
+  }
+
+  .dateStrip {
+    grid-template-columns: 28px minmax(0, 1fr) 28px;
+    gap: 0;
+    padding: 0;
+  }
+
+  .datePicker {
+    gap: 0;
+  }
+
+  .date {
+    height: 54px;
+  }
+
+  .dateArrow {
+    height: 54px;
+  }
+
+  .dateUnderline {
+    position: absolute;
+    bottom: 1px;
+    left: 30%;
+    display: block;
+    width: 24px;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+
+  .rail {
+    grid-template-columns: 1fr;
+  }
+
+  .teamGrid {
+    gap: 8px;
+  }
+
+  .table {
+    overflow-x: auto;
+  }
+
+  .tableRow {
+    min-width: 720px;
+  }
+
+  .scoreboard {
+    gap: 6px;
+    padding: 22px 10px;
+  }
+
+  .largeTeamMark {
+    width: 42px;
+    height: 42px;
+  }
+
+  .matchTabs {
+    gap: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    background: var(--surface-raised);
+    animation: none;
+  }
+}

@@ -1,0 +1,250 @@
+.toolbar {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+  border-radius: var(--radius-md);
+}
+
+.conferenceTabs {
+  display: flex;
+  gap: 4px;
+}
+
+.conferenceTab {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.conferenceTab:hover {
+  color: var(--text);
+}
+
+.conferenceTabActive {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.teamCount {
+  padding: 0 9px;
+  color: var(--text-subtle);
+  font-size: 10px;
+}
+
+.tableWrap {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  white-space: nowrap;
+}
+
+.table thead {
+  background: var(--surface-raised);
+}
+
+.table th,
+.table td {
+  height: 49px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 550;
+  text-align: right;
+}
+
+.table th {
+  height: 41px;
+  color: var(--text-subtle);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+}
+
+.table th:not(.teamHeader):not(.teamCell),
+.table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.table tbody tr:last-child td,
+.table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.rankHeader,
+.rankCell {
+  width: 38px;
+  padding-inline: 8px !important;
+  text-align: center !important;
+}
+
+.rankColumn {
+  width: 38px;
+}
+
+.teamColumn {
+  width: auto;
+}
+
+.statColumn {
+  width: 56px;
+}
+
+.diffColumn {
+  width: 64px;
+}
+
+.divisionColumnWidth {
+  width: 120px;
+}
+
+.teamHeader {
+  text-align: left !important;
+}
+
+.teamCell {
+  overflow: hidden;
+  text-align: left !important;
+}
+
+.teamCellContent {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+
+.teamCellContent strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playoffRank {
+  color: var(--accent) !important;
+  font-weight: 750 !important;
+}
+
+.wins {
+  color: var(--text) !important;
+  font-weight: 700 !important;
+}
+
+.positiveDiff {
+  color: var(--positive) !important;
+  font-weight: 650 !important;
+}
+
+.negativeDiff {
+  color: var(--accent) !important;
+  font-weight: 650 !important;
+}
+
+.tableNote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  color: var(--text-subtle);
+  font-size: 10px;
+}
+
+.playoffKey {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 760px) {
+  .tableWrap {
+    overflow-x: auto;
+    scrollbar-color: var(--line-strong) transparent;
+    scrollbar-width: thin;
+  }
+
+  .table {
+    min-width: 100%;
+  }
+
+  .rankHeader,
+  .rankCell,
+  .rankColumn {
+    width: 32px;
+    padding-inline: 5px !important;
+  }
+
+  .statColumn {
+    width: 42px;
+  }
+
+  .diffColumn {
+    width: 54px;
+  }
+
+  .table th,
+  .table td {
+    padding-inline: 5px;
+    font-size: 10px;
+  }
+
+  .teamCellContent {
+    gap: 6px;
+  }
+
+  .teamCellContent strong {
+    font-size: 10px;
+  }
+
+  .table .optionalColumn {
+    display: none;
+  }
+
+  .divisionColumn {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conferenceTab {
+    transition: none;
+  }
+}

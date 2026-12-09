@@ -1,0 +1,586 @@
+.detailSurface {
+  width: min(100%, 960px);
+  min-height: calc(100vh - 94px);
+  margin-inline: auto;
+  padding: 16px 18px;
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.scoreboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding: 22px 10px 24px;
+}
+
+.teamBlock {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.teamLogo {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.teamLogo img {
+  display: block;
+  object-fit: contain;
+}
+
+.teamName {
+  max-width: 100%;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.scoreCenter {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.gameDate {
+  color: var(--text-subtle);
+  font-size: 10px;
+  font-weight: 450;
+  letter-spacing: 0.02em;
+}
+
+.score {
+  color: var(--text);
+  font-size: clamp(32px, 4vw, 42px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.liveScore {
+  color: var(--accent);
+}
+
+.liveScore::after {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 0 7px 8px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.gameStatus {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 550;
+  text-transform: uppercase;
+}
+
+.liveStatus {
+  color: var(--accent);
+}
+
+.liveMinute {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  animation: liveMinutePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes liveMinutePulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.mainTabs {
+  display: flex;
+  min-height: 43px;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(16px, 3vw, 30px);
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.mainTabs::-webkit-scrollbar {
+  display: none;
+}
+
+.mainTab {
+  position: relative;
+  min-height: 42px;
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.mainTab:hover {
+  color: var(--text);
+}
+
+.mainTabActive {
+  color: var(--accent);
+}
+
+.mainTabActive::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.detailTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.detailTab {
+  min-height: 31px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.detailTab:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.detailTabActive,
+.detailTabActive:hover {
+  background: var(--accent);
+  color: var(--page);
+}
+
+.summaryScore {
+  margin-top: 20px;
+}
+
+.summaryScoreTitle {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.summaryScoreLive .summaryScoreTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.summaryScoreLive .summaryScoreTitle::after {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+  animation: liveMinutePulse 1.4s ease-in-out infinite;
+}
+
+.scoreTable {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.scoreTeamColumn {
+  width: 46%;
+}
+
+.scoreTable th,
+.scoreTable td {
+  padding: 8px 10px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.scoreTable tbody th {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-weight: 550;
+  text-align: left;
+}
+
+.scoreTable tbody td {
+  text-align: center;
+}
+
+.scoreTable .totalScore {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.scoreTable .winningScoreRow th,
+.scoreTable .winningScoreRow .totalScore {
+  color: var(--text);
+  font-weight: 750;
+}
+
+.summaryScoreLive .scoreTable .totalScore {
+  color: var(--accent);
+}
+
+.statsPanel {
+  margin-top: 16px;
+}
+
+.statsPeriodTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--surface-raised);
+}
+
+.statsPeriodTab {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.statsPeriodTab:hover {
+  color: var(--text);
+}
+
+.statsPeriodTabActive,
+.statsPeriodTabActive:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.statGroups {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.statGroupTitle {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.statComparison {
+  margin: 12px 12px 16px;
+}
+
+.statLabels {
+  display: grid;
+  grid-template-columns: minmax(28px, 1fr) minmax(0, 2fr) minmax(28px, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.statValue:first-child {
+  text-align: left;
+}
+
+.statValue:last-child {
+  text-align: right;
+}
+
+.statName {
+  color: var(--text);
+  font-weight: 650;
+  text-align: center;
+}
+
+.statBar {
+  display: flex;
+  height: 7px;
+  gap: 2px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-raised);
+}
+
+.statBarSide {
+  height: 100%;
+  flex: 0 0 auto;
+  border-radius: 2px;
+}
+
+.statBarLeader {
+  background: var(--accent);
+}
+
+.statBarOther {
+  background: var(--text-muted);
+}
+
+.statsDataMessage {
+  margin: 16px 2px 0;
+  color: var(--text-subtle);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.h2hSection {
+  margin-top: 20px;
+}
+
+.h2hTitle {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.h2hList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.h2hRow {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.h2hDate {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 450;
+  white-space: nowrap;
+}
+
+.h2hTeams {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.h2hTeam {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 17px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.35;
+}
+
+.h2hTeam span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.h2hTeam img {
+  display: block;
+  object-fit: contain;
+}
+
+.h2hScores {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.h2hEmpty {
+  margin: 14px 2px 0;
+  color: var(--text-subtle);
+  font-size: 11px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .detailSurface {
+    min-height: calc(100vh - 67px);
+    padding: 14px 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .scoreboard {
+    grid-template-columns: minmax(0, 1fr) minmax(88px, auto) minmax(0, 1fr);
+    gap: 8px;
+    padding: 18px 0 20px;
+  }
+
+  .teamBlock {
+    gap: 7px;
+  }
+
+  .teamLogo {
+    width: 56px;
+    height: 56px;
+  }
+
+  .teamLogo img {
+    width: 46px;
+    height: 46px;
+  }
+
+  .teamName {
+    font-size: 10px;
+  }
+
+  .scoreCenter {
+    gap: 5px;
+  }
+
+  .gameDate {
+    font-size: 9px;
+  }
+
+  .score {
+    font-size: clamp(25px, 7vw, 34px);
+  }
+
+  .gameStatus {
+    font-size: 9px;
+  }
+
+  .mainTabs {
+    gap: clamp(13px, 4vw, 22px);
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+
+  .mainTab {
+    font-size: 9px;
+  }
+
+  .detailTabs {
+    gap: 6px;
+  }
+
+  .detailTab {
+    min-height: 30px;
+    padding-inline: 9px;
+    font-size: 8px;
+  }
+
+  .scoreTable th,
+  .scoreTable td {
+    padding: 8px 4px;
+    font-size: 9px;
+  }
+
+  .statsPeriodTabs {
+    gap: 4px;
+  }
+
+  .statsPeriodTab {
+    min-height: 30px;
+    padding-inline: 8px;
+    font-size: 9px;
+  }
+
+  .statComparison {
+    margin-inline: 7px;
+  }
+
+  .statLabels {
+    gap: 5px;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detailTab {
+    transition: none;
+  }
+
+  .liveMinute,
+  .liveScore::after,
+  .summaryScoreLive .summaryScoreTitle::after {
+    animation: none;
+  }
+}
