@@ -56,8 +56,19 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupName: !Sub '${AWS::StackName}-ssm-only'
-      GroupDescription: No inbound access; outbound access for SSM and software updates
+      GroupDescription: Session Manager, HTTP, and HTTPS access; no public SSH or database ports
       VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: Public HTTP routing
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Public HTTPS routing
       SecurityGroupEgress:
         - IpProtocol: -1
           CidrIp: 0.0.0.0/0

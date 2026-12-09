@@ -15,18 +15,18 @@ current state and keep the older document as historical context.
 
 | Item | Verified state |
 |---|---|
-| Last updated | 2026-12-09T07:40:32Z. Production match evidence was sampled through 2026-12-09T00:40:27Z; this frontend update removes local sample data and does not change production. |
+| Last updated | 2026-12-09T10:10:00Z. Production API and frontend deployment were staged on EC2; public DNS and HTTPS remain user/DNS-dependent. |
 | Repository | `https://github.com/Hacktod20/basketball-sim`, branch `main`; this documentation revision is at Git `HEAD` (use `git rev-parse HEAD` for its full ID). |
-| Deployed code | Commit `507e4cdfba2ae80cf3de75c922366b554c234a76`; the live EC2 checkout was clean at this commit. Documentation commits do not alter the deployment. |
-| Deployment status | EC2 and status checks were running/OK; PostgreSQL, coordinator, worker@1, and API were active with zero systemd restarts at 2026-12-09 00:07 UTC. Fresh DB heartbeats and an advancing clock were confirmed at 00:40 UTC. No frontend code is deployed. |
+| Deployed code | Implementation commit `8c43399da80a064d9e527e630f730e9d8dea135a`. The host pulls and runs this implementation commit. |
+| Deployment status | EC2 `i-06cc16e0a6cdf58a6` is running in `us-east-1` with Elastic IP `34.200.24.76`. PostgreSQL, coordinator, worker@1, API, NGINX, and Next.js frontend are locally active. Security group ingress is public on TCP 80/443 only; SSH and PostgreSQL remain non-public. |
 | Engine and ruleset | `match-spatial-0.3.0`; world ruleset label `nba-format-prototype-2026-27-v1`. This is a prototype, not a complete or rules-certified NBA engine. |
 | World | `fictional-nba-world-1` is marked `running`; clock was advancing at 00:40 UTC. The first regular-season game, MIA-BKN, autonomously finished 76-73 at 00:33:59.442621Z; 1,229 regular-season fixtures remained scheduled at the 00:40 sample. The validation exhibition is also finished. |
 | Infrastructure | AWS account `611491981409`, region `us-east-1`; EC2 `i-06cc16e0a6cdf58a6`, `t3a.medium`, Amazon Linux 2023.12.20261204. PostgreSQL and application processes run on this one host. |
 | Current runtime clock setting | `BASKETBALL_SIM_TIME_SCALE=60` in the active services. This is accelerated relative to the intended real-world-paced world; it is not broadcast-time accurate. |
-| Frontend | `frontend/` contains a Next.js 16.5.1 App Router interface prototype with strict TypeScript, CSS Modules, GSAP 3.15.1, and MUI icons. Its dark-blue Games, Schedule, Results, Standings, Teams, and Match Center designs are retained, but all embedded sample fixtures, team records, scores, player lines, events, and meetings have been removed. `src/lib/basketball-data.ts` contains typed data contracts and empty collections; routes render empty states until real data is provided. Games, Schedule, and Results date controls use the current date. The mobile navigation uses supplied basketball, calendar, and results icons with a short active/hover underline. Results shares Schedule's boxed fixture-list design and centered date selector. The competition selector reports that no competitions are available. Loading skeletons remain for future asynchronous data; GSAP provides a reduced-motion-aware court-line sweep. The frontend is not connected to the production API or deployed. |
-| Most recently completed task | Removed all frontend mock data and prepared responsive empty states across the routes. |
-| Outstanding work | Verify the past-due PHI-IND fixture from a new read-only production sample; persist `matches.started_at`; build fair backlog handling and round/season progression; test active-match recovery in a disposable environment; establish encrypted backups. Connect the empty frontend data boundary to the read-only API before production use. |
-| Exact next action | If resuming the production audit, verify PHI-IND fixture `43a8e643401127416c7b03a9f87456b6` after its 2026-12-09 01:00 UTC tip-off. The bounded monitor ended before tip-off, so its later status remains unknown. Do not start it manually or change production. |
+| Frontend | `frontend/` uses Next.js 16.5.1 App Router with strict TypeScript and real `/api/v1` data. It includes world overview/activity, date-filtered games, schedule/results, season-aware standings, teams, team/player profiles, match snapshots, box scores, and match SSE. The production build uses `NEXT_PUBLIC_API_BASE_URL=https://api.basketball.uselog.xyz`. |
+| Most recently completed task | Added the versioned public API, shared PostgreSQL-notification event hub, bounded match/world SSE, exact-origin CORS, season filters, public DTOs, frontend data integration, and production host routing. |
+| Outstanding work | The domain registrar is under `client hold`; DNS A records and HTTPS certificates cannot complete until the hold is removed and authoritative records are published. Live browser integration should be checked after propagation. |
+| Exact next action | Remove the `uselog.xyz` registrar hold and add the exact A records in the DNS table below. Notify the operator after DNS propagation so Certbot can complete certificate issuance. |
 
 ### Quick operational access
 
@@ -997,6 +997,60 @@ for what is deployed and which sample setup instructions are safe/current.
   no such process was found in the repository/host paths reviewed.
 
 ## Append-only handoff history
+
+### 2026-12-09 - Deploy live API platform and frontend foundation
+
+- **Task:** Add the versioned public API, PostgreSQL-notification-backed match
+  and world SSE distribution, frontend data integration, NGINX routing,
+  Elastic IP, package installation, HTTPS preparation, and production
+  deployment.
+- **Implementation:** Commit `8c43399da80a064d9e527e630f730e9d8dea135a` adds
+  `/api/v1` DTO routes for world, seasons, fixtures, matches, standings,
+  teams, players, box scores, event replay, and world activity. Match and world
+  SSE accept `Last-Event-ID`/`after`, replay durable rows, send keepalives,
+  enforce process-level connection budgets and bounded queues, and redact
+  internal event details. Worker transactions emit PostgreSQL notifications
+  after persistent match-event writes. The Next.js frontend now loads real
+  world, schedule, standings, team, player, match, box-score, play-by-play,
+  and activity data. Historical NBA season rows are explicitly marked as
+  historical source data.
+- **Production network:** Elastic IP `34.200.24.76`; AWS security-group ingress
+  TCP 80 and 443 only. PostgreSQL remains on loopback and SSH is not public.
+  NGINX routes `basketball.uselog.xyz` to `127.0.0.1:3000` and
+  `api.basketball.uselog.xyz` to `127.0.0.1:8080`, with SSE buffering disabled
+  and long stream timeouts. The frontend systemd unit and NGINX are enabled;
+  the API service was restarted after the schema migration.
+- **DNS requirement:** `Type=A, Name=basketball, Value=34.200.24.76, Purpose=frontend`.
+  `Type=A, Name=api.basketball, Value=34.200.24.76, Purpose=API and SSE`.
+  No IPv6 or CNAME is configured. The zone currently has a registrar `client
+  hold`, and both requested hostnames were not resolving during deployment.
+  Removing the hold and publishing these A records is the remaining external
+  action. Do not add SSH or PostgreSQL DNS records.
+- **Verified locally:** Python tests passed 34/34, focused public API tests
+  passed 7/7, Ruff and strict mypy passed, frontend lint/typecheck passed, and
+  the Next.js production build completed. A logical 447 MiB PostgreSQL backup
+  was created and pg_restore archive validation passed:
+  `basketball_sim-before-api-v1-20261209T0825Z.dump`.
+  Migration `schema-migration-ok` completed after source pull. `/ready` reports
+  ready with one worker and the shared event listener connected.
+  `/api/v1/world`, season standings, teams, NGINX host routing, CORS
+  preflight, replayed match events, match SSE, and world SSE were verified.
+  One current match stream sample returned no bytes before the 4-second idle
+  timeout because it was already at the current sequence; reconnect and replay
+  behavior is covered by the durable replay test and source implementation.
+- **Load test status:** A production load/connection capacity baseline was not
+  claimed. The implementation includes bounded SSE subscriber queues,
+  process-wide/per-IP connection limits, and one shared API listener. The
+  remaining action is a measured browser/DNS test after public propagation.
+- **HTTPS status:** Certificates are not issued yet because DNS is externally
+  blocked and no public hostname currently resolves. Certbot timer/package
+  are installed. Once the A records propagate, issue certificates on the host
+  for both names and enable automatic renewal.
+- **Rollback:** Stop or restart the API/frontend units to previous service
+  state, or restore source to the prior deployed commit
+  `507e4cdfba2ae80cf3de75c922366b554c234a76`. The logical DB backup can restore
+  the pre-migration database under maintenance; do not restore over an active
+  world without stopping coordinator/workers first.
 
 ### 2026-12-08 - Reconstruct and publish permanent project memory
 
