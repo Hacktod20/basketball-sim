@@ -131,3 +131,56 @@ def test_expired_break_activates_next_round(monkeypatch) -> None:
     assert len(cursor.updates) == 2
     assert "status='completed'" in cursor.updates[0][0]
     assert "status='active'" in cursor.updates[1][0]
+
+
+def test_starting_fixture_persists_match_start_timestamp(monkeypatch) -> None:
+    inputs = fictional_exhibition_inputs(123456)
+
+    class _StartCursor:
+        def __init__(self) -> None:
+            self.result: tuple[object, ...] | None = None
+            self.rowcount = 0
+            self.match_insert = ""
+
+        def __enter__(self) -> _StartCursor:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def execute(self, query: str, params: tuple[object, ...] = ()) -> None:
+            statement = query.lstrip()
+            if statement.startswith("SELECT 1 FROM fixtures"):
+                self.result = (1,)
+            elif statement.startswith("INSERT INTO matches"):
+                self.match_insert = " ".join(query.split())
+                self.rowcount = 1
+                self.result = None
+            elif statement.startswith("INSERT INTO match_events"):
+                self.result = (params[3],)
+            else:
+                self.rowcount = 1
+                self.result = None
+
+        def fetchone(self) -> tuple[object, ...] | None:
+            return self.result
+
+    cursor = _StartCursor()
+
+    class _StartConnection:
+        def __enter__(self) -> _StartConnection:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def cursor(self) -> _StartCursor:
+            return cursor
+
+    monkeypatch.setattr(world, "connect", lambda: _StartConnection())
+    monkeypatch.setattr(world, "_match_inputs", lambda *_: inputs)
+
+    assert world.start_fixture("fixture-1", "worker-1", "home", "away")
+
+    assert "next_step_at,started_at" in cursor.match_insert
+    assert "now()+(%s * interval '1 second'),now())" in cursor.match_insert

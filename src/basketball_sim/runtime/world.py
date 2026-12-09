@@ -740,9 +740,10 @@ def start_fixture(
             """
             INSERT INTO matches(
                 id,world_id,fixture_id,seed,status,event_sequence,
-                home_points,away_points,period,snapshot,input_snapshot,next_step_at
+                home_points,away_points,period,snapshot,input_snapshot,
+                next_step_at,started_at
             ) VALUES (%s,%s,%s,%s,'running',%s,%s,%s,%s,%s::jsonb,%s::jsonb,
-                      now()+(%s * interval '1 second'))
+                      now()+(%s * interval '1 second'),now())
             ON CONFLICT (fixture_id) DO NOTHING
             """,
             (
