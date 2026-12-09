@@ -1643,3 +1643,71 @@ Next-app lint excludes `public/`, and the legacy file was not changed.
 - **Verification:** Documentation whitespace and relative-link checks passed.
   No endpoint was called, no secret/config value was documented, and no
   runtime/frontend implementation was changed for this task.
+
+### 2026-12-09 - Replace calendar gating with virtual competition rounds
+
+- **Task:** Make virtual fixtures eligible from their competition-round state,
+  independent of real-world NBA fixture dates, while preserving the existing
+  simulation, teams, players, and runtime history.
+- **Implementation:** Added deterministic assignment and validation for 82
+  rounds of 15 games; persisted queued/active/intermission/completed round
+  states; gated worker fixture claims on the active round; and configured the
+  600-second default inter-round break through
+  `BASKETBALL_SIM_INTERROUND_BREAK_SECONDS`. Existing production fixture
+  records, tip-off values, historical data, and results were preserved.
+  New match rows now persist `started_at`; prior matches with events were
+  backfilled from their first committed event.
+- **Git and deployment:** Commits `8eda1fa` and `afdc7cc` are pushed to `main`.
+  Production EC2 `i-06cc16e0a6cdf58a6` runs source/package `afdc7cc`.
+  Updating the checkout alone did not update the installed virtualenv package;
+  the package was explicitly reinstalled before service startup. The
+  production update procedure is now recorded in `docs/12-runtime-setup.md`.
+- **Backup:** Before the runtime schema/data update, created
+  `/var/backups/basketball-sim/runtime-before-virtual-rounds-20261209T1425Z.dump`
+  (468,779,842 bytes; SHA-256
+  `f82a90212e38940822d868117b7033a8c3aaca738755d5efdb1ceb2471a9829f`).
+  `pg_restore --list` verified the archive. It remains on the instance; no
+  off-host copy or full restore test was performed.
+- **Production verification:** The 1,230 regular-season fixtures are assigned
+  to 82 rounds; a query found zero rounds with other than 15 games or 30 unique
+  teams. Round 1 activated at `14:28:34.250612Z`. All 15 fixtures had future
+  `tipoff_utc` values when their matches started, and all 15 completed by
+  `14:34:40.474227Z` without a manual start. The `completed_valid` check
+  returned `15|15|15|15|15`: every match had a result/start/finish timestamp,
+  result scores matched persisted scores, player box-score totals matched the
+  team scores, and event counts/sequences reconciled. The current regular
+  season has 18 finished and 1,212 scheduled fixtures (the earlier three
+  finished fixtures were preserved); all 15 round-1 results are finished.
+- **Current progression:** At `14:35:33Z`, the API, coordinator, and one worker
+  were active and `/ready` reported `ready`. At `14:37:37Z`, round 1 remained
+  in `intermission`; its
+  `break_ends_at=2026-12-09T14:44:40.474227Z`, exactly 600 seconds after round
+  completion, and round 2 remained queued. The season-scoped fixture API
+  returned a non-null `round_number`.
+- **Validation:** Full Python suite: 41 passed. Ruff and mypy passed. Frontend
+  lint, TypeScript checking, and production build passed. Production round
+  results, statistics, and events were read-only validated after execution.
+- **Limitations and next action:** Round-2 production activation after the
+  full break has not yet been observed. The deployed world has one worker;
+  15 matches were persisted as running and time-sliced by that worker, not
+  benchmarked as 15-way CPU-parallel execution. Postseason/next-season
+  lifecycle, multiple worlds, 100-match capacity, and full backup restoration
+  remain unimplemented or unverified. Verify round 2 activates automatically
+  at or after `14:44:40.474227Z`; do not manually advance it.
+
+### 2026-12-09 - Verify automatic second-round activation
+
+- **Completion timestamp:** 2026-12-09T14:46:31Z.
+- **Production verification:** The persisted break deadline was
+  `2026-12-09T14:44:40.474227Z`. Round 2 became active at
+  `2026-12-09T14:44:40.857809Z`, 0.383582 seconds after the deadline. At
+  verification, all 15 round-2 fixtures had running matches. No manual start
+  was issued. The API reported `ready`, one worker, a connected event listener,
+  no listener error, and a 474 ms last-event delivery lag.
+- **Outcome:** The first complete round-to-round transition is verified in
+  production; fixture eligibility is driven by virtual round state rather
+  than NBA tip-off timestamps.
+- **Limitations:** This verifies round 1 to round 2 only. The season remains
+  in progress; later-round behavior, postseason/next-season lifecycle,
+  multi-world operation, and higher worker capacity are not established by
+  this check.
