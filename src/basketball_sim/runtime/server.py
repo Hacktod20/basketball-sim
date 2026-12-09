@@ -30,8 +30,19 @@ from basketball_sim.runtime.event_stream import (
 )
 
 LOGGER = logging.getLogger(__name__)
-ALLOWED_ORIGIN = os.environ.get(
-    "BASKETBALL_SIM_ALLOWED_ORIGIN", "https://basketball.uselog.xyz"
+
+
+def _parse_allowed_origins(value: str) -> frozenset[str]:
+    return frozenset(origin.strip() for origin in value.split(",") if origin.strip())
+
+
+ALLOWED_ORIGINS = _parse_allowed_origins(
+    os.environ.get(
+        "BASKETBALL_SIM_ALLOWED_ORIGINS",
+        os.environ.get(
+            "BASKETBALL_SIM_ALLOWED_ORIGIN", "https://basketball.muizdev.xyz"
+        ),
+    )
 )
 
 
@@ -109,8 +120,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Vary", "Origin")
         origin = self.headers.get("Origin")
-        if origin == ALLOWED_ORIGIN:
-            self.send_header("Access-Control-Allow-Origin", ALLOWED_ORIGIN)
+        if origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
         for key, value in (headers or {}).items():
             self.send_header(key, value)
         self.send_header("Content-Length", str(len(body)))
@@ -294,13 +305,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         origin = self.headers.get("Origin")
-        if origin != ALLOWED_ORIGIN or not self.path.startswith("/api/v1/"):
+        if origin not in ALLOWED_ORIGINS or not self.path.startswith("/api/v1/"):
             self.send_json(403, {
                 "error": {"code": "origin_not_allowed", "message": "Origin not allowed"}
             })
             return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", ALLOWED_ORIGIN)
+        self.send_header("Access-Control-Allow-Origin", origin)
         self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
         self.send_header(
             "Access-Control-Allow-Headers", "Accept, Content-Type, Last-Event-ID"
@@ -369,8 +380,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Accel-Buffering", "no")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Vary", "Origin")
-        if self.headers.get("Origin") == ALLOWED_ORIGIN:
-            self.send_header("Access-Control-Allow-Origin", ALLOWED_ORIGIN)
+        origin = self.headers.get("Origin")
+        if origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
         self.end_headers()
         self._response_started = True
         self.connection.settimeout(30)
