@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 
 import { PageHeading } from "@/components/page-heading";
+import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { TeamMark } from "@/components/team-mark";
 import { useApiResource, type ApiPage } from "@/lib/api-client";
 import {
@@ -36,6 +37,8 @@ export function TeamsScreen() {
         team.name.toLowerCase().includes(normalizedQuery) ||
         team.abbreviation.toLowerCase().includes(normalizedQuery)),
   );
+
+  if (resource.isLoading) return <ScreenSkeleton variant="teams" />;
 
   return (
     <>
@@ -74,11 +77,6 @@ export function TeamsScreen() {
         <div className={styles.emptyState} role="alert">
           <h2>Teams could not be loaded</h2>
           <p>{resource.error}</p>
-        </div>
-      ) : resource.isLoading ? (
-        <div className={styles.emptyState} aria-live="polite">
-          <h2>Loading teams</h2>
-          <p>Reading current world rosters.</p>
         </div>
       ) : visibleTeams.length > 0 ? (
         <div className={styles.teamGrid}>

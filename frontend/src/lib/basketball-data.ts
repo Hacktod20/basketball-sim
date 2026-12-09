@@ -23,6 +23,7 @@ export interface PeriodScore {
 
 export interface Game {
   id: string;
+  tipoffAt: string;
   date: string;
   dateLabel: string;
   tipoff: string;
@@ -235,15 +236,88 @@ export function mapApiTeam(team: ApiTeamDto): Team {
   };
 }
 
-function dateKey(value: Date): string {
+export function dateKeyInTimeZone(value: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(value);
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+export function dateFromDateKey(value: string, timeZone: string): Date {
+  const [year, month, day] = value.split("-").map(Number);
+  const targetTime = Date.UTC(year!, month! - 1, day!, 12);
+  let timestamp = targetTime;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(timestamp));
+    const part = (type: string) =>
+      Number(parts.find((entry) => entry.type === type)?.value);
+    const representedTime = Date.UTC(
+      part("year"),
+      part("month") - 1,
+      part("day"),
+      part("hour"),
+      part("minute"),
+    );
+    const adjustedTimestamp = timestamp + targetTime - representedTime;
+    if (adjustedTimestamp === timestamp) break;
+    timestamp = adjustedTimestamp;
+  }
+  return new Date(timestamp);
+}
+
+export function addCalendarDays(
+  value: Date,
+  days: number,
+  timeZone: string,
+): Date {
+  const [year, month, day] = dateKeyInTimeZone(value, timeZone)
+    .split("-")
+    .map(Number);
+  const nextDate = new Date(Date.UTC(year!, month! - 1, day! + days, 12));
+  const nextKey = [
+    nextDate.getUTCFullYear(),
+    String(nextDate.getUTCMonth() + 1).padStart(2, "0"),
+    String(nextDate.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+  return dateFromDateKey(nextKey, timeZone);
+}
+
+export function addDateKeyDays(value: string, days: number): string {
+  const [year, month, day] = value.split("-").map(Number);
+  const nextDate = new Date(Date.UTC(year!, month! - 1, day! + days));
+  return [
+    nextDate.getUTCFullYear(),
+    String(nextDate.getUTCMonth() + 1).padStart(2, "0"),
+    String(nextDate.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+export function earliestSeasonDate(
+  seasons: ApiSeasonDto[],
+  timeZone: string,
+): Date | undefined {
+  const starts = seasons
+    .map((season) => season.scheduled_start)
+    .filter((value): value is string => value !== null)
+    .map((value) => Date.parse(value))
+    .filter(Number.isFinite);
+  if (starts.length === 0) return undefined;
+  return dateFromDateKey(
+    dateKeyInTimeZone(new Date(Math.min(...starts)), timeZone),
+    timeZone,
+  );
 }
 
 function displayClock(seconds: number | null): string | undefined {
@@ -258,7 +332,10 @@ function gameStatus(status: string): GameStatus {
   return "scheduled";
 }
 
-export function mapApiFixture(fixture: ApiFixtureDto): Game {
+export function mapApiFixture(
+  fixture: ApiFixtureDto,
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+): Game {
   const tipoff = new Date(fixture.tipoff_at);
   const homeTeam: Team = {
     id: fixture.home_team.id,
@@ -277,22 +354,25 @@ export function mapApiFixture(fixture: ApiFixtureDto): Game {
     weekday: "long",
     month: "long",
     day: "numeric",
-    timeZone: "America/New_York",
+    timeZone,
   }).format(tipoff);
   const tipoffLabel = new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
     timeZoneName: "short",
-    timeZone: "America/New_York",
+    timeZone,
   }).format(tipoff);
-  const periodScores = fixture.match?.period_scores?.map((period) => ({
-    period: period.period,
-    home: period.home_points,
-    away: period.away_points,
-  }));
+  const periodScores = fixture.match?.period_scores
+    ?.filter((period) => Number.isInteger(period.period) && period.period > 0)
+    .map((period) => ({
+      period: period.period,
+      home: period.home_points,
+      away: period.away_points,
+    }));
   return {
     id: fixture.match?.id ?? fixture.id,
-    date: dateKey(tipoff),
+    tipoffAt: fixture.tipoff_at,
+    date: dateKeyInTimeZone(tipoff, timeZone),
     dateLabel: formattedDate,
     tipoff: tipoffLabel,
     status,

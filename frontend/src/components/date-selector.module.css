@@ -30,6 +30,12 @@
   color: var(--text);
 }
 
+.dateStep:disabled {
+  color: var(--text-subtle);
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .dateButton {
   min-width: 108px;
   gap: 8px;

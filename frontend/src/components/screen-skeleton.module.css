@@ -344,6 +344,69 @@
   height: 38px;
 }
 
+.profileHeader {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.profileMark {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+
+.profileMeta {
+  display: grid;
+  gap: 9px;
+}
+
+.profileTitle {
+  width: min(220px, 70%);
+  height: 18px;
+}
+
+.profileMetaLine {
+  width: min(130px, 48%);
+  height: 12px;
+}
+
+.sectionSkeleton {
+  display: grid;
+  gap: 9px;
+}
+
+.sectionSkeleton > div {
+  display: grid;
+  gap: 9px;
+}
+
+.sectionSkeletonCompact {
+  display: grid;
+  gap: 10px;
+}
+
+.sectionSkeletonCompact > div {
+  gap: 10px;
+}
+
+.sectionRow {
+  width: 100%;
+  height: 38px;
+}
+
+.sectionRowCompact {
+  height: 13px;
+}
+
+.sectionRowShort {
+  width: 72%;
+}
+
 .visuallyHidden {
   position: absolute;
   width: 1px;

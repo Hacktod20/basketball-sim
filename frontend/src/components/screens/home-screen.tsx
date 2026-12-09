@@ -9,16 +9,23 @@ import { useEffect, useMemo, useState } from "react";
 
 import { GameCard } from "@/components/game-card";
 import { PageHeading } from "@/components/page-heading";
+import { ScreenSkeleton, SectionSkeleton } from "@/components/screen-skeleton";
 import { TeamMark } from "@/components/team-mark";
 import { apiUrl, useApiResource, type ApiPage } from "@/lib/api-client";
 import {
+  addDateKeyDays,
+  dateFromDateKey,
+  dateKeyInTimeZone,
   mapApiFixture,
   mapApiStandings,
   type ApiFixtureDto,
+  type ApiSeasonDto,
   type ApiStandingsResponse,
   type GameStatus,
   type Team,
+  earliestSeasonDate,
 } from "@/lib/basketball-data";
+import { useUserTimeZone } from "@/lib/use-user-time-zone";
 
 import styles from "./home-screen.module.css";
 
@@ -53,34 +60,30 @@ const filters: Array<{ value: GameStatus | "all"; label: string }> = [
   { value: "final", label: "Final" },
 ];
 
-function dateLabel(dateValue: string) {
-  const date = new Date(`${dateValue}T12:00:00-05:00`);
+function dateLabel(dateValue: string, timeZone: string) {
+  const date = dateFromDateKey(dateValue, timeZone);
   return new Intl.DateTimeFormat("en-US", {
     weekday: "long",
     month: "long",
     day: "numeric",
-    timeZone: "America/New_York",
+    timeZone,
   }).format(date);
 }
 
 function moveDate(dateValue: string, days: number) {
-  const date = new Date(`${dateValue}T12:00:00-05:00`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  return addDateKeyDays(dateValue, days);
 }
 
-function currentDateKey() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+function worldStatusLabel(status: string) {
+  const labels: Record<string, string> = {
+    running: "Running",
+    active: "Running",
+    waiting_for_season: "Season pending",
+    initializing: "Starting",
+    degraded: "Temporarily unavailable",
+    stopped: "Paused",
+  };
+  return labels[status.toLowerCase()] ?? "Status unavailable";
 }
 
 function activityLabel(activity: WorldActivity) {
@@ -96,22 +99,37 @@ function activityLabel(activity: WorldActivity) {
     turnover: "Turnover",
     "match.finished": "Final result recorded",
   };
-  return labels[activity.type] ?? "World update";
+  return labels[activity.type] ?? "Game update";
 }
 
 export function HomeScreen() {
-  const [selectedDate, setSelectedDate] = useState(currentDateKey);
+  const timeZone = useUserTimeZone();
+  const [requestedDate, setRequestedDate] = useState<string | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<GameStatus | "all">("all");
-  const dateQuery = `date=${selectedDate}&timezone=America%2FNew_York&limit=100`;
+  const standingsResource = useApiResource<ApiStandingsResponse>("/standings");
+  const seasonsResource = useApiResource<ApiPage<ApiSeasonDto>>("/seasons");
+  const minimumDate = useMemo(
+    () => earliestSeasonDate(seasonsResource.data?.data ?? [], timeZone),
+    [seasonsResource.data, timeZone],
+  );
+  const minimumDateKey = minimumDate
+    ? dateKeyInTimeZone(minimumDate, timeZone)
+    : undefined;
+  const requestedDateKey =
+    requestedDate ?? dateKeyInTimeZone(new Date(), timeZone);
+  const selectedDate =
+    minimumDateKey && requestedDateKey < minimumDateKey
+      ? minimumDateKey
+      : requestedDateKey;
+  const dateQuery = `date=${selectedDate}&timezone=${encodeURIComponent(timeZone)}&limit=100`;
   const gamesResource = useApiResource<ApiPage<ApiFixtureDto>>(`/fixtures?${dateQuery}`);
   const upcomingResource = useApiResource<ApiPage<ApiFixtureDto>>(
-    `/fixtures?status=scheduled&from=${selectedDate}&timezone=America%2FNew_York&limit=3`,
+    `/fixtures?status=scheduled&from=${selectedDate}&timezone=${encodeURIComponent(timeZone)}&limit=3`,
   );
-  const standingsResource = useApiResource<ApiStandingsResponse>("/standings");
   const worldResource = useApiResource<WorldStatus>("/world");
   const activityResource = useApiResource<WorldActivityResponse>("/world/activity?limit=10");
   const [streamedActivity, setStreamedActivity] = useState<WorldActivity[]>([]);
-  const [activityStreamState, setActivityStreamState] = useState("Connecting");
+  const [isActivityStreamLive, setIsActivityStreamLive] = useState(false);
   const activityItems = useMemo(() => {
     const items = new Map<number, WorldActivity>();
     for (const activity of activityResource.data?.data ?? []) {
@@ -126,8 +144,8 @@ export function HomeScreen() {
     const source = new EventSource(
       apiUrl(`/world/stream?after=${activityResource.data.stream_cursor}`),
     );
-    source.onopen = () => setActivityStreamState("Live");
-    source.onerror = () => setActivityStreamState("Reconnecting");
+    source.onopen = () => setIsActivityStreamLive(true);
+    source.onerror = () => setIsActivityStreamLive(false);
     source.addEventListener("world_activity", (event) => {
       const message = JSON.parse((event as MessageEvent<string>).data) as WorldActivity;
       setStreamedActivity((items) => [...items, message].slice(-20));
@@ -136,36 +154,51 @@ export function HomeScreen() {
   }, [activityResource.data]);
 
   const dates = useMemo(
-    () =>
-      Array.from({ length: 5 }, (_, index) => {
-        const value = moveDate(selectedDate, index - 2);
-        const date = new Date(`${value}T12:00:00Z`);
+    () => {
+      const startDate = moveDate(selectedDate, -2);
+      const firstDate =
+        minimumDateKey && startDate < minimumDateKey
+          ? minimumDateKey
+          : startDate;
+      return Array.from({ length: 5 }, (_, index) => {
+        const value = moveDate(firstDate, index);
+        const date = dateFromDateKey(value, timeZone);
         return {
           value,
           weekday: new Intl.DateTimeFormat("en-US", {
             weekday: "short",
-              timeZone: "America/New_York",
+            timeZone,
           })
             .format(date)
             .toUpperCase(),
           day: new Intl.DateTimeFormat("en-US", {
             day: "2-digit",
-            timeZone: "America/New_York",
+            timeZone,
           }).format(date),
         };
-      }),
-    [selectedDate],
+      });
+    },
+    [minimumDateKey, selectedDate, timeZone],
   );
   const dayGames = useMemo(
-    () => gamesResource.data?.data.map(mapApiFixture) ?? [],
-    [gamesResource.data],
+    () =>
+      gamesResource.data?.data.map((fixture) => mapApiFixture(fixture, timeZone)) ?? [],
+    [gamesResource.data, timeZone],
   );
   const filteredGames =
     selectedFilter === "all"
       ? dayGames
       : dayGames.filter((game) => game.status === selectedFilter);
-  const activeDateIndex = 2;
-  const nextGames = upcomingResource.data?.data.map(mapApiFixture) ?? [];
+  const activeDateIndex = dates.findIndex((date) => date.value === selectedDate);
+  const nextGames =
+    upcomingResource.data?.data.map((fixture) => mapApiFixture(fixture, timeZone)) ?? [];
+  const localTimeZoneLabel =
+    new Intl.DateTimeFormat("en", {
+      timeZone,
+      timeZoneName: "short",
+    })
+      .formatToParts(new Date())
+      .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
   const leaders: Team[] = (standingsResource.data?.data ?? [])
     .map(mapApiStandings)
     .sort(
@@ -176,32 +209,40 @@ export function HomeScreen() {
     )
     .slice(0, 3);
 
+  if (gamesResource.isLoading) return <ScreenSkeleton variant="games" />;
+
   return (
     <>
       <PageHeading title="Games" />
       {worldResource.data && (
         <p className={styles.worldSummary}>
-          World {worldResource.data.status} · {worldResource.data.active_matches} live
+          World {worldStatusLabel(worldResource.data.status)} · {worldResource.data.active_matches} live
           {" · "}{worldResource.data.scheduled_fixtures} scheduled
         </p>
       )}
       {worldResource.error && (
         <p role="alert" className={styles.dataError}>World status unavailable: {worldResource.error}</p>
       )}
+      {seasonsResource.error && (
+        <p role="alert" className={styles.dataError}>
+          Could not load the available date range: {seasonsResource.error}
+        </p>
+      )}
       <section className={styles.datePanel} aria-label="Choose game date">
         <div className={styles.dateHeading}>
           <div className={styles.dateTitle}>
             <Image src="/icon/calender.png" alt="" width={17} height={17} />
-            <span>{dateLabel(selectedDate)}</span>
+            <span>{dateLabel(selectedDate, timeZone)}</span>
           </div>
-          <span className={styles.dateHint}>ET</span>
+          <span className={styles.dateHint}>{localTimeZoneLabel}</span>
         </div>
         <div className={styles.dateStrip}>
           <button
             className={styles.dateArrow}
             type="button"
             aria-label="Previous date"
-            onClick={() => setSelectedDate((date) => moveDate(date, -1))}
+            disabled={minimumDateKey !== undefined && selectedDate <= minimumDateKey}
+            onClick={() => setRequestedDate(moveDate(selectedDate, -1))}
           >
             <ArrowBackIosNewRounded aria-hidden="true" />
           </button>
@@ -212,7 +253,7 @@ export function HomeScreen() {
                 key={date.value}
                 type="button"
                 aria-pressed={selectedDate === date.value}
-                onClick={() => setSelectedDate(date.value)}
+                onClick={() => setRequestedDate(date.value)}
               >
                 <span>{date.weekday}</span>
                 <strong>{date.day}</strong>
@@ -228,7 +269,7 @@ export function HomeScreen() {
             className={styles.dateArrow}
             type="button"
             aria-label="Next date"
-            onClick={() => setSelectedDate((date) => moveDate(date, 1))}
+            onClick={() => setRequestedDate(moveDate(selectedDate, 1))}
           >
             <ArrowForwardIosRounded aria-hidden="true" />
           </button>
@@ -260,11 +301,6 @@ export function HomeScreen() {
             <div className={styles.emptyState} role="alert">
               <h2>Games could not be loaded</h2>
               <p>{gamesResource.error}</p>
-            </div>
-          ) : gamesResource.isLoading ? (
-            <div className={styles.emptyState} aria-live="polite">
-              <h2>Loading games</h2>
-              <p>Reading the current simulation schedule.</p>
             </div>
           ) : filteredGames.length > 0 ? (
             <div className={styles.cardList}>
@@ -306,7 +342,7 @@ export function HomeScreen() {
               {upcomingResource.error ? (
                 <p className={styles.railEmpty} role="alert">{upcomingResource.error}</p>
               ) : upcomingResource.isLoading ? (
-                <p className={styles.railEmpty}>Loading upcoming fixtures.</p>
+                <SectionSkeleton rows={3} compact />
               ) : nextGames.length > 0 ? (
                 nextGames.map((game) => {
                   const home = game.homeTeam;
@@ -362,7 +398,7 @@ export function HomeScreen() {
                 ))}
               </div>
             ) : standingsResource.isLoading ? (
-              <p className={styles.railEmpty}>Loading standings.</p>
+              <SectionSkeleton rows={3} compact />
             ) : (
               <p className={styles.railEmpty}>
                 Standings leaders will appear when standings are available.
@@ -372,18 +408,21 @@ export function HomeScreen() {
               Full standings <ArrowForwardRounded aria-hidden="true" />
             </Link>
           </section>
-          <section className={styles.railPanel} aria-label="World activity">
+          <section className={styles.railPanel} aria-label="Recent game activity">
             <div className={styles.panelHeading}>
               <div>
-                <p className={styles.panelEyebrow}>Autonomous world</p>
                 <h2>Recent activity</h2>
               </div>
-              <span className={styles.activityConnection}>{activityStreamState}</span>
+                {isActivityStreamLive && (
+                  <span className={styles.activityConnection} aria-label="Live updates">
+                    Live
+                  </span>
+                )}
             </div>
             {activityResource.error ? (
               <p className={styles.railEmpty} role="alert">{activityResource.error}</p>
             ) : activityResource.isLoading ? (
-              <p className={styles.railEmpty}>Loading world activity.</p>
+              <SectionSkeleton rows={3} compact />
             ) : activityItems.length ? (
               <ol className={styles.activityList}>
                 {activityItems.slice().reverse().map((activity) => (
@@ -398,7 +437,7 @@ export function HomeScreen() {
                 ))}
               </ol>
             ) : (
-              <p className={styles.railEmpty}>World events will appear as games progress.</p>
+              <p className={styles.railEmpty}>Game activity will appear as games progress.</p>
             )}
           </section>
         </aside>

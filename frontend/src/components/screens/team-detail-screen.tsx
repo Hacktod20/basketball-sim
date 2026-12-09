@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { PageHeading } from "@/components/page-heading";
+import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { TeamMark } from "@/components/team-mark";
 import { useApiResource } from "@/lib/api-client";
 
@@ -61,11 +62,12 @@ export function TeamDetailScreen({ teamId }: { teamId: string }) {
       </section>
     );
   }
+  if (resource.isLoading) return <ScreenSkeleton variant="profile" />;
   if (!profile) {
     return (
       <section className={styles.profileSurface} aria-live="polite">
-        <h1>{resource.isLoading ? "Loading team" : "Team not found"}</h1>
-        <p>Reading current team data from the simulation world.</p>
+        <h1>Team not found</h1>
+        <p>This team profile is unavailable.</p>
       </section>
     );
   }
@@ -108,7 +110,7 @@ export function TeamDetailScreen({ teamId }: { teamId: string }) {
 
         <section className={styles.section} aria-labelledby="team-roster-title">
           <div className={styles.sectionHeading}>
-            <h2 id="team-roster-title">Current simulation roster</h2>
+            <h2 id="team-roster-title">Current roster</h2>
             <span>{profile.roster.length} players</span>
           </div>
           {profile.roster.length ? (

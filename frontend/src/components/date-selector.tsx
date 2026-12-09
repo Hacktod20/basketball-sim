@@ -5,34 +5,55 @@ import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
 import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 
+import {
+  addCalendarDays,
+  dateFromDateKey,
+  dateKeyInTimeZone,
+} from "@/lib/basketball-data";
+
 import styles from "./date-selector.module.css";
 
-function formatDate(date: Date) {
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const weekday = date
-    .toLocaleDateString("en", { weekday: "short" })
-    .slice(0, 2)
-    .toUpperCase();
+function formatDate(date: Date, timeZone: string) {
+  const [, month, day] = dateKeyInTimeZone(date, timeZone).split("-");
+  const weekday = new Intl.DateTimeFormat("en", {
+    weekday: "short",
+    timeZone,
+  }).format(date).slice(0, 2).toUpperCase();
 
   return `${day}/${month} ${weekday}`;
 }
 
-function getMonthDates(date: Date) {
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const numberOfDays = new Date(year, month + 1, 0).getDate();
+function getMonthDates(
+  date: Date,
+  timeZone: string,
+  minimumDateKey?: string,
+) {
+  const [year, month] = dateKeyInTimeZone(date, timeZone).split("-").map(Number);
+  const numberOfDays = new Date(Date.UTC(year!, month!, 0)).getUTCDate();
 
-  return Array.from({ length: numberOfDays }, (_, day) => new Date(year, month, day + 1));
+  return Array.from({ length: numberOfDays }, (_, index) =>
+    dateFromDateKey(
+      `${year}-${String(month).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`,
+      timeZone,
+    ),
+  ).filter(
+    (value) =>
+      !minimumDateKey ||
+      dateKeyInTimeZone(value, timeZone) >= minimumDateKey,
+  );
 }
 
 export function DateSelector({
   selectedDate,
+  timeZone,
+  minimumDate,
   onDateChange,
   variant = "default",
   className,
 }: {
   selectedDate: Date;
+  timeZone: string;
+  minimumDate?: Date;
   onDateChange: (date: Date) => void;
   variant?: "default" | "wide";
   className?: string;
@@ -41,6 +62,10 @@ export function DateSelector({
   const dateSelectorRef = useRef<HTMLDivElement>(null);
   const selectedDateOptionRef = useRef<HTMLButtonElement>(null);
   const dateOptionsId = useId();
+  const minimumDateKey = minimumDate
+    ? dateKeyInTimeZone(minimumDate, timeZone)
+    : undefined;
+  const selectedDateKey = dateKeyInTimeZone(selectedDate, timeZone);
 
   useEffect(() => {
     if (!isDateListOpen) return;
@@ -74,8 +99,11 @@ export function DateSelector({
   }, [isDateListOpen, selectedDate]);
 
   function moveDate(days: number) {
-    const nextDate = new Date(selectedDate);
-    nextDate.setDate(nextDate.getDate() + days);
+    const nextDate = addCalendarDays(selectedDate, days, timeZone);
+    if (
+      minimumDateKey &&
+      dateKeyInTimeZone(nextDate, timeZone) < minimumDateKey
+    ) return;
     onDateChange(nextDate);
     setIsDateListOpen(false);
   }
@@ -89,6 +117,7 @@ export function DateSelector({
         className={styles.dateStep}
         type="button"
         aria-label="Previous day"
+        disabled={minimumDateKey !== undefined && selectedDateKey <= minimumDateKey}
         onClick={() => moveDate(-1)}
       >
         <ChevronLeftRounded aria-hidden="true" />
@@ -96,7 +125,7 @@ export function DateSelector({
       <button
         className={styles.dateButton}
         type="button"
-        aria-label={`Choose date, ${selectedDate.toLocaleDateString("en", { dateStyle: "full" })}`}
+        aria-label={`Choose date, ${selectedDate.toLocaleDateString("en", { dateStyle: "full", timeZone })}`}
         aria-expanded={isDateListOpen}
         aria-controls={dateOptionsId}
         onClick={() => setIsDateListOpen((open) => !open)}
@@ -108,7 +137,7 @@ export function DateSelector({
           width={16}
           height={16}
         />
-        <span>{formatDate(selectedDate)}</span>
+        <span>{formatDate(selectedDate, timeZone)}</span>
       </button>
       <button
         className={styles.dateStep}
@@ -126,15 +155,13 @@ export function DateSelector({
           role="group"
           aria-label="Choose a date"
         >
-          {getMonthDates(selectedDate).map((date) => {
-            const isSelected =
-              date.getFullYear() === selectedDate.getFullYear() &&
-              date.getMonth() === selectedDate.getMonth() &&
-              date.getDate() === selectedDate.getDate();
+          {getMonthDates(selectedDate, timeZone, minimumDateKey).map((date) => {
+            const dateKey = dateKeyInTimeZone(date, timeZone);
+            const isSelected = dateKey === selectedDateKey;
 
             return (
               <button
-                key={date.toISOString()}
+                key={dateKey}
                 ref={isSelected ? selectedDateOptionRef : undefined}
                 className={`${styles.dateOption} ${isSelected ? styles.dateOptionSelected : ""}`}
                 type="button"
@@ -144,7 +171,7 @@ export function DateSelector({
                   setIsDateListOpen(false);
                 }}
               >
-                {formatDate(date)}
+                {formatDate(date, timeZone)}
               </button>
             );
           })}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { PageHeading } from "@/components/page-heading";
+import { ScreenSkeleton, SectionSkeleton } from "@/components/screen-skeleton";
 import { useApiResource } from "@/lib/api-client";
 
 import styles from "./profile-screen.module.css";
@@ -21,8 +22,6 @@ interface PlayerProfile {
   season_id: string | null;
   simulation_attributes: Record<string, number>;
   simulation_statistics: Record<string, number> | null;
-  historical_source: string;
-  statistics_source: string;
 }
 
 interface HistoricalSeason {
@@ -57,7 +56,6 @@ interface PlayerGame {
 
 interface PlayerGames {
   data: PlayerGame[];
-  statistics_source: string;
 }
 
 function formatHeight(inches: number | null) {
@@ -81,11 +79,12 @@ export function PlayerDetailScreen({ playerId }: { playerId: string }) {
       </section>
     );
   }
+  if (profileResource.isLoading) return <ScreenSkeleton variant="profile" />;
   if (!profile) {
     return (
       <section className={styles.profileSurface} aria-live="polite">
-        <h1>{profileResource.isLoading ? "Loading player" : "Player not found"}</h1>
-        <p>Reading player information from the simulation world.</p>
+        <h1>Player not found</h1>
+        <p>This player profile is unavailable.</p>
       </section>
     );
   }
@@ -105,7 +104,7 @@ export function PlayerDetailScreen({ playerId }: { playerId: string }) {
             <p>
               {profile.team
                 ? <Link href={`/teams/${profile.team.id}`}>{profile.team.name}</Link>
-                : "No current simulation team"}
+                : "No team"}
               {profile.availability ? ` · ${profile.availability}` : ""}
             </p>
           </div>
@@ -113,7 +112,7 @@ export function PlayerDetailScreen({ playerId }: { playerId: string }) {
 
         <section className={styles.section} aria-labelledby="player-season-title">
           <div className={styles.sectionHeading}>
-            <h2 id="player-season-title">Simulation season statistics</h2>
+            <h2 id="player-season-title">Season statistics</h2>
             <span>{profile.season_id ?? "No active season"}</span>
           </div>
           {stats ? (
@@ -126,19 +125,18 @@ export function PlayerDetailScreen({ playerId }: { playerId: string }) {
               ))}
             </dl>
           ) : (
-            <p className={styles.muted}>No simulation box scores are recorded yet.</p>
+            <p className={styles.muted}>Season statistics are not available yet.</p>
           )}
         </section>
 
         <section className={styles.section} aria-labelledby="player-games-title">
           <div className={styles.sectionHeading}>
-            <h2 id="player-games-title">Recent simulation games</h2>
-            <span>{gamesResource.data?.statistics_source ?? "simulation_world"}</span>
+            <h2 id="player-games-title">Recent games</h2>
           </div>
           {gamesResource.error ? (
             <p className={styles.error} role="alert">{gamesResource.error}</p>
           ) : gamesResource.isLoading ? (
-            <p className={styles.muted}>Loading game log.</p>
+            <SectionSkeleton rows={3} />
           ) : gamesResource.data?.data.length ? (
             <ul className={styles.resultList}>
               {gamesResource.data.data.map((game) => (
@@ -158,14 +156,16 @@ export function PlayerDetailScreen({ playerId }: { playerId: string }) {
 
         <section className={styles.section} aria-labelledby="player-history-title">
           <div className={styles.sectionHeading}>
-            <h2 id="player-history-title">Historical source records</h2>
-            <span>Not current simulation statistics</span>
+            <h2 id="player-history-title">Career history</h2>
+            <span>Past seasons</span>
           </div>
-          <p className={styles.muted}>{profile.historical_source}</p>
+          <p className={styles.muted}>
+            Past-season records are shown separately from current-season statistics.
+          </p>
           {historyResource.error ? (
             <p className={styles.error} role="alert">{historyResource.error}</p>
           ) : historyResource.isLoading ? (
-            <p className={styles.muted}>Loading historical reference data.</p>
+            <SectionSkeleton rows={3} />
           ) : historyResource.data?.data.length ? (
             <div className={styles.tableScroll}>
               <table className={styles.dataTable}>

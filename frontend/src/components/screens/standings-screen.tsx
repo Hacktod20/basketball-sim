@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 
 import { PageHeading } from "@/components/page-heading";
+import { ScreenSkeleton } from "@/components/screen-skeleton";
 import { TeamMark } from "@/components/team-mark";
 import { useApiResource } from "@/lib/api-client";
 import {
@@ -67,6 +68,8 @@ export function StandingsScreen() {
 
     return () => motion.revert();
   }, [conference, rows]);
+
+  if (standingsResource.isLoading) return <ScreenSkeleton variant="standings" />;
 
   return (
     <>
@@ -140,14 +143,7 @@ export function StandingsScreen() {
             </tr>
           </thead>
           <tbody ref={tableBodyRef}>
-            {standingsResource.isLoading ? (
-              <tr>
-                <td className={styles.tableEmptyCell} colSpan={9}>
-                  <h2>Loading standings</h2>
-                  <p>Reading the selected season and conference.</p>
-                </td>
-              </tr>
-            ) : rows.length > 0 ? (
+            {rows.length > 0 ? (
               rows.map((team, index) => {
                 const differential = (team.pointsFor ?? 0) - (team.pointsAgainst ?? 0);
                 return (

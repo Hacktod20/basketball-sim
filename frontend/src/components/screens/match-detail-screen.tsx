@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ScreenSkeleton, SectionSkeleton } from "@/components/screen-skeleton";
 import { TeamMark } from "@/components/team-mark";
 import { apiUrl, fetchApi, useApiResource } from "@/lib/api-client";
 import {
@@ -16,6 +17,7 @@ import {
   type Team,
 } from "@/lib/basketball-data";
 import { getLivePeriodName } from "@/lib/game-clock";
+import { useUserTimeZone } from "@/lib/use-user-time-zone";
 
 import styles from "./match-detail-screen.module.css";
 
@@ -31,10 +33,18 @@ interface TeamStatistics {
   fouls: number;
 }
 
+interface TeamRosterResponse {
+  roster: Array<{
+    id: string;
+    name: string;
+    position: string | null;
+  }>;
+}
+
 const EMPTY_BOX_SCORE: ApiBoxScoreResponse["data"] = [];
 
-function formatGameDateTime(game: Game) {
-  const date = new Date(`${game.date}T12:00:00-05:00`);
+function formatGameDateTime(game: Game, timeZone: string) {
+  const date = new Date(game.tipoffAt);
   return new Intl.DateTimeFormat("en-US", {
     weekday: "long",
     year: "numeric",
@@ -43,11 +53,14 @@ function formatGameDateTime(game: Game) {
     hour: "numeric",
     minute: "2-digit",
     timeZoneName: "short",
-    timeZone: "America/New_York",
+    timeZone,
   }).format(date);
 }
 
-function gameFromSnapshot(snapshot: ApiMatchSnapshot): Game {
+function gameFromSnapshot(
+  snapshot: ApiMatchSnapshot,
+  timeZone: string,
+): Game {
   const match = snapshot.match;
   return mapApiFixture({
     id: match.fixture_id,
@@ -67,7 +80,7 @@ function gameFromSnapshot(snapshot: ApiMatchSnapshot): Game {
       event_sequence: match.event_sequence,
       period_scores: match.period_scores,
     },
-  });
+  }, timeZone);
 }
 
 function formatClock(seconds: number) {
@@ -182,24 +195,26 @@ function TeamBlock({ team }: { team: Team }) {
 }
 
 function ScoreSummary({ game, away, home }: { game: Game; away: Team; home: Team }) {
-  const periods = game.periods?.length
-    ? [...game.periods].sort((a, b) => a.period - b.period)
-    : [1, 2, 3, 4].map((period) => ({ period, home: undefined, away: undefined }));
+  const periods = (game.periods ?? [])
+    .filter((period) => Number.isInteger(period.period) && period.period > 0)
+    .sort((a, b) => a.period - b.period);
+  const periodLabel = (period: number) =>
+    period <= 4 ? `Q${period}` : `OT${period - 4}`;
   return (
     <section
       className={`${styles.summaryScore} ${game.status === "live" ? styles.summaryScoreLive : ""}`}
       aria-labelledby="summary-score-title"
     >
-      <h2 className={styles.summaryScoreTitle} id="summary-score-title">Score by period</h2>
+      <h2 className={styles.summaryScoreTitle} id="summary-score-title">Score summary</h2>
       <div className={styles.tableScroll}>
         <table className={styles.scoreTable}>
-          <caption className={styles.visuallyHidden}>Team scores by period</caption>
+          <caption className={styles.visuallyHidden}>Team score summary</caption>
           <thead>
             <tr>
               <th scope="col">Team</th>
-              <th scope="col">Total</th>
+              <th scope="col">Score</th>
               {periods.map((period) => (
-                <th key={period.period} scope="col">P{period.period}</th>
+                <th key={period.period} scope="col">{periodLabel(period.period)}</th>
               ))}
             </tr>
           </thead>
@@ -244,13 +259,14 @@ function StatComparisonRow({
 }
 
 export function MatchDetailScreen({ matchId }: { matchId: string }) {
+  const timeZone = useUserTimeZone();
   const matchPath = `/matches/${encodeURIComponent(matchId)}`;
   const snapshotResource = useApiResource<ApiMatchSnapshot>(matchPath);
   const currentMatch = snapshotResource.data?.match;
   const [extraEvents, setExtraEvents] = useState<ApiMatchEvent[]>([]);
   const [streamEvents, setStreamEvents] = useState<ApiMatchEvent[]>([]);
   const [liveState, setLiveState] = useState<ApiMatchUpdate["match_state"]>();
-  const [connectionState, setConnectionState] = useState("Connecting");
+  const [isStreamLive, setIsStreamLive] = useState(false);
   const [nextEventCursorOverride, setNextEventCursorOverride] = useState<
     number | null | undefined
   >();
@@ -280,8 +296,8 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
         ...snapshotResource.data.match,
         ...(liveState ?? {}),
       },
-    }) : undefined,
-    [snapshotResource.data, liveState],
+    }, timeZone) : undefined,
+    [snapshotResource.data, liveState, timeZone],
   );
   const hasBoxScore = Boolean(match && match.event_sequence > 0);
   const boxScoreResource = useApiResource<ApiBoxScoreResponse>(
@@ -306,6 +322,71 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
       : eventsResource.data?.pagination.next_cursor ?? null;
   const homeTeam = game?.homeTeam;
   const awayTeam = game?.awayTeam;
+  const activeLineups = useMemo(() => {
+    const lineups: Record<string, string[]> = {};
+    for (const [teamId, playerIds] of Object.entries(
+      match?.active_lineups ?? {},
+    )) {
+      lineups[teamId] = [...playerIds];
+    }
+    for (const event of streamEvents) {
+      if (
+        event.event_type !== "SUBSTITUTION" ||
+        !event.team_id ||
+        !event.player_id
+      ) continue;
+      const current = lineups[event.team_id] ?? [];
+      const outgoingPlayerId = event.details.outgoing_player_id;
+      if (typeof outgoingPlayerId !== "string") continue;
+      const next = current.filter((playerId) => playerId !== outgoingPlayerId);
+      if (!next.includes(event.player_id)) next.push(event.player_id);
+      lineups[event.team_id] = next;
+    }
+    return lineups;
+  }, [match?.active_lineups, streamEvents]);
+  const homeLineupIds = homeTeam
+    ? activeLineups[homeTeam.id] ?? []
+    : [];
+  const awayLineupIds = awayTeam
+    ? activeLineups[awayTeam.id] ?? []
+    : [];
+  const homeRosterResource = useApiResource<TeamRosterResponse>(
+    match && homeTeam && homeLineupIds.length > 0
+      ? `/teams/${encodeURIComponent(homeTeam.id)}?season_id=${encodeURIComponent(match.season_id)}`
+      : null,
+  );
+  const awayRosterResource = useApiResource<TeamRosterResponse>(
+    match && awayTeam && awayLineupIds.length > 0
+      ? `/teams/${encodeURIComponent(awayTeam.id)}?season_id=${encodeURIComponent(match.season_id)}`
+      : null,
+  );
+  const lineupPlayers = useMemo(() => {
+    const players = new Map<string, { name: string; position: string | null }>();
+    for (const player of [
+      ...(homeRosterResource.data?.roster ?? []),
+      ...(awayRosterResource.data?.roster ?? []),
+    ]) {
+      players.set(player.id, { name: player.name, position: player.position });
+    }
+    for (const player of boxScore) {
+      players.set(player.player_id, {
+        name: player.player_name,
+        position: player.position,
+      });
+    }
+    return players;
+  }, [awayRosterResource.data, boxScore, homeRosterResource.data]);
+  const hasLineups = homeLineupIds.length > 0 || awayLineupIds.length > 0;
+  const hasUnresolvedLineupPlayer = [...homeLineupIds, ...awayLineupIds]
+    .some((playerId) => !lineupPlayers.has(playerId));
+  const lineupLoading =
+    boxScoreResource.isLoading ||
+    homeRosterResource.isLoading ||
+    awayRosterResource.isLoading;
+  const lineupError =
+    homeRosterResource.error ||
+    awayRosterResource.error ||
+    boxScoreResource.error;
   const homeStats = useMemo(
     () => homeTeam ? buildTeamStatistics(boxScore, homeTeam.id) : undefined,
     [boxScore, homeTeam],
@@ -331,8 +412,8 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
     const source = new EventSource(
       apiUrl(`${matchPath}/stream?after=${streamMatch.event_sequence}`),
     );
-    source.onopen = () => setConnectionState("Live");
-    source.onerror = () => setConnectionState("Reconnecting");
+    source.onopen = () => setIsStreamLive(true);
+    source.onerror = () => setIsStreamLive(false);
     source.addEventListener("match_update", (rawEvent) => {
       const update = JSON.parse((rawEvent as MessageEvent<string>).data) as ApiMatchUpdate;
       const freshEvents = update.events.filter(
@@ -341,7 +422,7 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
       if (!freshEvents.length) return;
       if (freshEvents[0]?.sequence !== cursorRef.current + 1) {
         source.close();
-        setConnectionState("Resynchronizing");
+        setIsStreamLive(false);
         setLiveState(undefined);
         setStreamEvents([]);
         setExtraEvents([]);
@@ -355,7 +436,7 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
           index > 0 && event.sequence !== freshEvents[index - 1]!.sequence + 1,
       )) {
         source.close();
-        setConnectionState("Resynchronizing");
+        setIsStreamLive(false);
         setLiveState(undefined);
         setStreamEvents([]);
         setExtraEvents([]);
@@ -371,7 +452,7 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
     });
     source.addEventListener("reset", () => {
       source.close();
-      setConnectionState("Resynchronizing");
+      setIsStreamLive(false);
       setLiveState(undefined);
       setStreamEvents([]);
       setExtraEvents([]);
@@ -380,7 +461,7 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
       boxReloadRef.current();
     });
     source.addEventListener("stream_error", () => {
-      setConnectionState("Reconnecting");
+      setIsStreamLive(false);
     });
     return () => source.close();
   }, [match?.id, match?.status, matchPath]);
@@ -412,12 +493,7 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
     );
   }
   if (snapshotResource.isLoading || !game || !match || !homeTeam || !awayTeam) {
-    return (
-      <section className={styles.detailSurface} aria-live="polite">
-        <h1>Loading match</h1>
-        <p>Reading match state from the simulation world.</p>
-      </section>
-    );
+    return <ScreenSkeleton variant="match" />;
   }
 
   const statusLabel = game.status === "live"
@@ -430,15 +506,17 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
       <div className={styles.scoreboard}>
         <TeamBlock team={awayTeam} />
         <div className={styles.scoreCenter}>
-          <span className={styles.gameDate}>{formatGameDateTime(game)}</span>
+          <span className={styles.gameDate}>{formatGameDateTime(game, timeZone)}</span>
           <strong className={`${styles.score} ${game.status === "live" ? styles.liveScore : ""}`}>
             {game.awayScore ?? "—"} - {game.homeScore ?? "—"}
           </strong>
           <span className={`${styles.gameStatus} ${game.status === "live" ? styles.liveStatus : ""}`}>
             {statusLabel}
           </span>
-          {game.status === "live" && (
-            <span className={styles.connectionState}>Stream {connectionState.toLowerCase()}</span>
+          {game.status === "live" && isStreamLive && (
+            <span className={styles.connectionState} aria-label="Live updates">
+              Live
+            </span>
           )}
         </div>
         <TeamBlock team={homeTeam} />
@@ -461,20 +539,54 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
       {activeTab === "Summary" && (
         <>
           <ScoreSummary game={game} away={awayTeam} home={homeTeam} />
-          {match.active_lineups && (
-            <section className={styles.lineupPanel} aria-label="Current lineups">
-              <h2>Current lineups</h2>
+          {hasLineups && (
+            <section className={styles.lineupPanel} aria-label="Match lineups">
+              <h2>
+                {game.status === "live"
+                  ? "Players on court"
+                  : game.status === "final"
+                    ? "Lineups at the final whistle"
+                    : "Lineups"}
+              </h2>
               {[awayTeam, homeTeam].map((team) => (
                 <div className={styles.lineupRow} key={team.id}>
                   <strong>{team.name}</strong>
-                  <span>
-                    {(match.active_lineups[team.id] ?? [])
-                      .map((playerId) => (
-                        <Link href={`/players/${playerId}`} key={playerId}>{playerId}</Link>
-                      ))}
-                  </span>
+                  <ul className={styles.lineupPlayers}>
+                    {(activeLineups[team.id] ?? [])
+                      .map((playerId) => {
+                        const player = lineupPlayers.get(playerId);
+                        return (
+                          <li className={styles.lineupPlayer} key={playerId}>
+                            {player ? (
+                              <>
+                                <Link href={`/players/${playerId}`}>{player.name}</Link>
+                                {player.position && (
+                                  <span className={styles.lineupPosition}>
+                                    {player.position}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span>
+                                {lineupLoading ? (
+                                  <span
+                                    className={styles.lineupNameSkeleton}
+                                    aria-label="Loading player details"
+                                  />
+                                ) : "Player name unavailable"}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                  </ul>
                 </div>
               ))}
+              {hasUnresolvedLineupPlayer && lineupError && (
+                <p className={styles.lineupError} role="alert">
+                  Could not load every lineup name: {lineupError}
+                </p>
+              )}
             </section>
           )}
         </>
@@ -485,7 +597,7 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
           {boxScoreResource.error ? (
             <p className={styles.statsDataMessage} role="alert">{boxScoreResource.error}</p>
           ) : boxScoreResource.isLoading ? (
-            <p className={styles.statsDataMessage}>Loading simulation box score.</p>
+            <SectionSkeleton rows={6} />
           ) : boxScore.length ? (
             <div className={styles.tableScroll}>
               <table className={styles.boxScoreTable}>
@@ -528,7 +640,7 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
           {boxScoreResource.error ? (
             <p className={styles.statsDataMessage} role="alert">{boxScoreResource.error}</p>
           ) : boxScoreResource.isLoading ? (
-            <p className={styles.statsDataMessage}>Loading simulation team statistics.</p>
+            <SectionSkeleton rows={7} />
           ) : homeStats && awayStats ? (
             <div className={styles.statGroups}>
               <section className={styles.statGroup} aria-label="Team box score totals">
@@ -562,7 +674,7 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
           {eventsResource.error ? (
             <p className={styles.statsDataMessage} role="alert">{eventsResource.error}</p>
           ) : eventsResource.isLoading ? (
-            <p className={styles.statsDataMessage}>Loading persisted match events.</p>
+            <SectionSkeleton rows={6} />
           ) : events.length ? (
             <>
               {loadError && <p className={styles.statsDataMessage} role="alert">{loadError}</p>}

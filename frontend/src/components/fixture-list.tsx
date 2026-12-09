@@ -9,7 +9,6 @@ import styles from "./fixture-list.module.css";
 interface TeamResult {
   team: Team;
   score: number | undefined;
-  side: "home" | "away";
 }
 
 function FixtureRow({
@@ -25,8 +24,8 @@ function FixtureRow({
   if (!home || !away) return null;
 
   const teamResults: TeamResult[] = [
-    { team: away, score: game.awayScore, side: "away" as const },
-    { team: home, score: game.homeScore, side: "home" as const },
+    { team: away, score: game.awayScore },
+    { team: home, score: game.homeScore },
   ].sort((first, second) => (second.score ?? -1) - (first.score ?? -1));
   const statusLabel =
     game.status === "final" && showDateInsteadOfFinished
@@ -62,7 +61,7 @@ function FixtureRow({
         )}
       </div>
       <div className={styles.teamRows}>
-        {teamResults.map(({ team, score, side }) => (
+        {teamResults.map(({ team, score }) => (
           <div
             className={`${styles.teamRow} ${game.status === "scheduled" ? styles.teamRowScheduled : ""}`}
             key={team.id}
@@ -70,26 +69,12 @@ function FixtureRow({
             <TeamMark teamId={team.id} size={20} />
             <span className={styles.teamName}>{team.name}</span>
             {game.status !== "scheduled" && (
-              <>
-                <span
-                  className={styles.finalScore}
-                  aria-label={`${game.status === "final" ? "Final" : "Current"} score: ${score ?? "not available"}`}
-                >
-                  {score ?? "—"}
-                </span>
-                {[1, 2, 3, 4].map((period) => {
-                  const points = game.periods?.find((entry) => entry.period === period)?.[side];
-                  return (
-                    <span
-                      className={styles.periodScore}
-                      key={period}
-                      aria-label={`Q${period}: ${points ?? "not available"}`}
-                    >
-                      {points ?? "—"}
-                    </span>
-                  );
-                })}
-              </>
+              <span
+                className={styles.finalScore}
+                aria-label={`${game.status === "final" ? "Final" : "Current"} score: ${score ?? "not available"}`}
+              >
+                {score ?? "—"}
+              </span>
             )}
           </div>
         ))}

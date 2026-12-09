@@ -178,10 +178,62 @@
   font-size: 10px;
 }
 
-.lineupRow span {
+.lineupPlayers {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lineupPlayer {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.lineupPosition {
+  color: var(--text-subtle);
+  font-size: 9px;
+}
+
+.lineupNameSkeleton {
+  display: inline-block;
+  width: 92px;
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(
+    100deg,
+    var(--surface-raised) 20%,
+    var(--surface-hover) 48%,
+    var(--surface-raised) 76%
+  );
+  background-size: 220% 100%;
+  animation: lineupShimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes lineupShimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lineupNameSkeleton {
+    background: var(--surface-raised);
+    animation: none;
+  }
+}
+
+.lineupError {
+  margin: 0;
+  color: var(--danger, #ef6b78);
+  font-size: 10px;
 }
 
 .lineupRow a {

@@ -6,7 +6,8 @@ export type ScreenSkeletonVariant =
   | "results"
   | "standings"
   | "teams"
-  | "match";
+  | "match"
+  | "profile";
 
 const labels: Record<ScreenSkeletonVariant, string> = {
   games: "games",
@@ -15,6 +16,7 @@ const labels: Record<ScreenSkeletonVariant, string> = {
   standings: "standings",
   teams: "teams",
   match: "match details",
+  profile: "profile",
 };
 
 function Bar({ className = "" }: { className?: string }) {
@@ -123,6 +125,32 @@ function MatchSkeleton() {
   );
 }
 
+function ProfileSkeleton() {
+  return (
+    <>
+      <div className={styles.profileHeader}>
+        <Bar className={styles.profileMark} />
+        <div className={styles.profileMeta}>
+          <Bar className={styles.profileTitle} />
+          <Bar className={styles.profileMetaLine} />
+        </div>
+      </div>
+      <div className={styles.detailPanel}>
+        <Bar className={styles.panelTitle} />
+        {Array.from({ length: 4 }, (_, index) => (
+          <Bar className={styles.detailRow} key={index} />
+        ))}
+      </div>
+      <div className={styles.detailPanel}>
+        <Bar className={styles.panelTitle} />
+        {Array.from({ length: 3 }, (_, index) => (
+          <Bar className={styles.detailRow} key={index} />
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function ScreenSkeleton({ variant }: { variant: ScreenSkeletonVariant }) {
   return (
     <div className={styles.page} role="status" aria-busy="true">
@@ -139,6 +167,8 @@ export function ScreenSkeleton({ variant }: { variant: ScreenSkeletonVariant }) 
           <TeamsSkeleton />
         ) : variant === "match" ? (
           <MatchSkeleton />
+        ) : variant === "profile" ? (
+          <ProfileSkeleton />
         ) : (
           <>
             {variant === "games" ? (
@@ -213,6 +243,32 @@ export function ScreenSkeleton({ variant }: { variant: ScreenSkeletonVariant }) 
             )}
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+export function SectionSkeleton({
+  rows = 3,
+  compact = false,
+}: {
+  rows?: number;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={`${styles.sectionSkeleton} ${compact ? styles.sectionSkeletonCompact : ""}`}
+      role="status"
+      aria-busy="true"
+    >
+      <span className={styles.visuallyHidden}>Loading…</span>
+      <div aria-hidden="true">
+        {Array.from({ length: rows }, (_, index) => (
+          <Bar
+            className={`${styles.sectionRow} ${compact ? styles.sectionRowCompact : ""} ${index % 2 ? styles.sectionRowShort : ""}`}
+            key={index}
+          />
+        ))}
       </div>
     </div>
   );

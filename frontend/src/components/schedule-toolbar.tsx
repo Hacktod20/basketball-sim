@@ -9,11 +9,15 @@ export type ScheduleFilter = (typeof filters)[number];
 export function ScheduleToolbar({
   activeFilter,
   selectedDate,
+  timeZone,
+  minimumDate,
   onFilterChange,
   onDateChange,
 }: {
   activeFilter: ScheduleFilter;
   selectedDate: Date;
+  timeZone: string;
+  minimumDate?: Date;
   onFilterChange: (filter: ScheduleFilter) => void;
   onDateChange: (date: Date) => void;
 }) {
@@ -35,6 +39,8 @@ export function ScheduleToolbar({
       <DateSelector
         className={styles.dateSelector}
         selectedDate={selectedDate}
+        timeZone={timeZone}
+        minimumDate={minimumDate}
         onDateChange={onDateChange}
       />
     </div>

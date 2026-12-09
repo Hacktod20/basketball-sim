@@ -85,7 +85,7 @@
 .teamRow {
   display: grid;
   min-width: 0;
-  grid-template-columns: 20px minmax(0, 1fr) 38px repeat(4, 34px);
+  grid-template-columns: 20px minmax(0, 1fr) 42px;
   align-items: center;
   gap: 8px;
   min-height: 23px;
@@ -108,13 +108,6 @@
   color: var(--text);
   font-size: 14px;
   font-weight: 750;
-  text-align: center;
-}
-
-.periodScore {
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 450;
   text-align: center;
 }
 
@@ -152,7 +145,7 @@
   }
 
   .teamRow {
-    grid-template-columns: 18px minmax(0, 1fr) 28px repeat(4, 18px);
+    grid-template-columns: 18px minmax(0, 1fr) 32px;
     gap: 3px;
     min-height: 22px;
   }
@@ -183,9 +176,6 @@
     font-size: 12px;
   }
 
-  .periodScore {
-    font-size: 9px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
