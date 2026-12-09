@@ -164,6 +164,24 @@ sudo systemctl enable --now basketball-sim-worker@1
 sudo systemctl enable --now basketball-sim-api
 ```
 
+### Updating an installed deployment
+
+The systemd entrypoints use the package installed in `.venv`; updating the
+source checkout alone does not update the running application package. After
+reviewing the target branch and confirming the checkout is clean:
+
+```bash
+git pull --ff-only origin main
+sudo -u basketball_sim \
+  /opt/basketball-sim/.venv/bin/pip install --no-deps /opt/basketball-sim
+sudo systemctl restart basketball-sim-world basketball-sim-worker@1 \
+  basketball-sim-api
+```
+
+Match state and events are checkpointed in PostgreSQL at possession
+transitions. Do not clear runtime tables as part of an ordinary code update;
+take and verify a database backup before schema or production-data changes.
+
 Inspect and stop:
 
 ```bash
