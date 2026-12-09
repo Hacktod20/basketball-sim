@@ -171,8 +171,8 @@ source checkout alone does not update the running application package. After
 reviewing the target branch and confirming the checkout is clean:
 
 ```bash
-cd /opt/basketball-sim
-git pull --ff-only origin main
+sudo -u basketball_sim \
+  git -C /opt/basketball-sim pull --ff-only origin main
 sudo /opt/basketball-sim/.venv/bin/pip install --no-deps /opt/basketball-sim
 sudo systemctl restart basketball-sim-world basketball-sim-worker@1 \
   basketball-sim-api
